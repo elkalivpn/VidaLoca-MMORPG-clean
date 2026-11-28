@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { MarketListingStatus } from '@prisma/client';
+import { ItemType, MarketListingStatus } from '@prisma/client';
 import { MarketplaceService } from './marketplace.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -26,6 +26,10 @@ describe('MarketplaceService', () => {
     };
     itemTemplate: {
       findFirst: jest.Mock;
+    };
+    playerWeapon: {
+      findFirst: jest.Mock;
+      create: jest.Mock;
     };
     transactionLog: {
       create: jest.Mock;
@@ -55,6 +59,10 @@ describe('MarketplaceService', () => {
       },
       itemTemplate: {
         findFirst: jest.fn(),
+      },
+      playerWeapon: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: 'pw-1' }),
       },
       transactionLog: {
         create: jest.fn(),
@@ -281,5 +289,70 @@ describe('MarketplaceService', () => {
     await expect(
       service.buyListing('u-buyer-pair', 'lst-launder'),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('syncs PlayerWeapon when buying weapons in VIP shop or P2P', async () => {
+    prisma.player.findUnique.mockResolvedValue({
+      id: 'p1',
+      vidaCoins: 300,
+    });
+    prisma.player.updateMany.mockResolvedValue({ count: 1 });
+    prisma.itemTemplate.findFirst.mockResolvedValue({
+      id: 'tpl-deagle-vip',
+      name: 'Desert Eagle Baño Oro',
+      type: ItemType.WEAPON,
+      stats: { damage: 58, range: 42, accuracy: 88 },
+    });
+    prisma.inventoryItem.findFirst.mockResolvedValue(null);
+    prisma.inventoryItem.create.mockResolvedValue({});
+    prisma.transactionLog.create.mockResolvedValue({});
+
+    await service.buyVipOffer('u1', 'weap_desert_gold');
+
+    expect(prisma.playerWeapon.create).toHaveBeenCalledWith({
+      data: {
+        playerId: 'p1',
+        name: 'Desert Eagle Baño Oro',
+        damage: 58,
+        range: 42,
+        accuracy: 88,
+        equipped: false,
+      },
+    });
+
+    prisma.playerWeapon.create.mockClear();
+    (prisma.marketListing as any).count = jest.fn().mockResolvedValueOnce(0);
+    prisma.player.findUnique
+      .mockResolvedValueOnce({ id: 'buyer-1' })
+      .mockResolvedValueOnce({ id: 'seller-1', isVip: false });
+    prisma.marketListing.findUnique.mockResolvedValue({
+      id: 'lst-weap',
+      sellerId: 'seller-1',
+      templateId: 'tpl-katana',
+      quantity: 1,
+      priceEuros: 2000,
+      status: MarketListingStatus.ACTIVE,
+      template: {
+        name: 'Katana Fibra Carbono Neo',
+        type: ItemType.WEAPON,
+        stats: { damage: 52, range: 14, accuracy: 96 },
+      },
+    });
+    prisma.marketListing.updateMany.mockResolvedValue({ count: 1 });
+    prisma.player.update.mockResolvedValue({});
+    prisma.transactionLog.createMany.mockResolvedValue({});
+
+    await service.buyListing('u-buyer', 'lst-weap');
+
+    expect(prisma.playerWeapon.create).toHaveBeenCalledWith({
+      data: {
+        playerId: 'buyer-1',
+        name: 'Katana Fibra Carbono Neo',
+        damage: 52,
+        range: 14,
+        accuracy: 96,
+        equipped: false,
+      },
+    });
   });
 });

@@ -11,6 +11,7 @@ import { AntiCheatService } from '../security/anti-cheat.service';
 import { calculateLevelFromXp } from '../common/utils/level.util';
 import { roundEuros, toEuros } from '../common/utils/money.util';
 import { isPlayerVipActive } from '../common/utils/vip.util';
+import { ensurePlayerWeaponTx } from '../common/utils/weapon.util';
 import { CreateListingDto } from './dto/marketplace.dto';
 
 export const MARKETPLACE_FEE_RATE = 0.05; // 5% sink estándar
@@ -485,6 +486,8 @@ export class MarketplaceService {
         });
       }
 
+      await ensurePlayerWeaponTx(tx, buyer.id, listing.template);
+
       await tx.transactionLog.createMany({
         data: [
           {
@@ -661,6 +664,7 @@ export class MarketplaceService {
             },
           });
         }
+        await ensurePlayerWeaponTx(tx, player.id, tpl);
         detail = `${tpl.name} añadido a tu inventario`;
       }
 

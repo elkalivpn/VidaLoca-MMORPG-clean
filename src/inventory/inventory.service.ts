@@ -7,6 +7,10 @@ import { ItemType, SkillCategory } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { calculateLevelFromXp } from '../common/utils/level.util';
 import { toEuros } from '../common/utils/money.util';
+import {
+  ensurePlayerWeaponTx,
+  unequipPlayerWeaponTx,
+} from '../common/utils/weapon.util';
 
 @Injectable()
 export class InventoryService {
@@ -138,25 +142,7 @@ export class InventoryService {
             include: { template: true },
           });
 
-      if (template.type === ItemType.WEAPON) {
-        const stats = (template.stats ?? {}) as Record<string, unknown>;
-        const existingWeapon = await tx.playerWeapon.findFirst({
-          where: { playerId: player.id, name: template.name },
-        });
-        if (!existingWeapon) {
-          await tx.playerWeapon.create({
-            data: {
-              playerId: player.id,
-              name: template.name,
-              damage: typeof stats.damage === 'number' ? stats.damage : 30,
-              range: typeof stats.range === 'number' ? stats.range : 40,
-              accuracy:
-                typeof stats.accuracy === 'number' ? stats.accuracy : 75,
-              equipped: false,
-            },
-          });
-        }
-      }
+      await ensurePlayerWeaponTx(tx, player.id, template);
 
       await tx.transactionLog.create({
         data: {
@@ -289,11 +275,15 @@ export class InventoryService {
         data: { equipped: false },
       });
 
-      return tx.inventoryItem.update({
+      const updated = await tx.inventoryItem.update({
         where: { id: itemId },
         data: { equipped: true },
         include: { template: true },
       });
+
+      await ensurePlayerWeaponTx(tx, player.id, item.template, { equip: true });
+
+      return updated;
     });
   }
 
@@ -314,10 +304,14 @@ export class InventoryService {
       throw new BadRequestException('Este objeto no está equipado');
     }
 
-    return this.prisma.inventoryItem.update({
-      where: { id: itemId },
-      data: { equipped: false },
-      include: { template: true },
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.inventoryItem.update({
+        where: { id: itemId },
+        data: { equipped: false },
+        include: { template: true },
+      });
+      await unequipPlayerWeaponTx(tx, player.id, item.template);
+      return updated;
     });
   }
 

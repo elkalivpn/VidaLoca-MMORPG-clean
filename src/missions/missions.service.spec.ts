@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { Difficulty, MissionMode, MissionStatus } from '@prisma/client';
+import { Difficulty, ItemType, MissionMode, MissionStatus } from '@prisma/client';
 import { MissionsService } from './missions.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AntiCheatService } from '../security/anti-cheat.service';
@@ -109,13 +109,19 @@ describe('MissionsService (Story, Online Solo, Online Co-op & Optional Choice)',
         findFirst: jest.fn().mockResolvedValue({
           id: 'item-glock',
           name: 'Glock 19 Negra',
+          type: ItemType.WEAPON,
           rarity: 'RARE',
+          stats: { damage: 28, range: 35, accuracy: 78 },
         }),
       },
       inventoryItem: {
         findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({}),
         update: jest.fn().mockResolvedValue({}),
+      },
+      playerWeapon: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: 'pw-1' }),
       },
       $transaction: jest.fn((cb: (tx: any) => any) =>
         Promise.resolve(cb(prisma)),
@@ -296,6 +302,7 @@ describe('MissionsService (Story, Online Solo, Online Co-op & Optional Choice)',
     expect(claimed.rewards.battlePassXp).toBe(120); // 25% of 480
     expect(claimed.rewards.unlockedItem?.name).toBe('Glock 19 Negra');
     expect(prisma.inventoryItem.create).toHaveBeenCalledTimes(2); // Both Co-op players get reward item
+    expect(prisma.playerWeapon.create).toHaveBeenCalledTimes(2);
 
     // Concurrent double claim attempt
     prisma.player.findUnique.mockResolvedValue(playerOne);

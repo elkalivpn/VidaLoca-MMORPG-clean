@@ -12,6 +12,7 @@ import { CreateMissionTemplateDto } from './dto/missions.dto';
 import { calculateLevelFromXp } from '../common/utils/level.util';
 import { isPlayerVipActive } from '../common/utils/vip.util';
 import { grantBattlePassXpTx } from '../common/utils/battle-pass.util';
+import { ensurePlayerWeaponTx } from '../common/utils/weapon.util';
 import { toEuros } from '../common/utils/money.util';
 import { ZONES_BY_ID } from '../common/constants/zones';
 import { AntiCheatService } from '../security/anti-cheat.service';
@@ -731,6 +732,7 @@ export class MissionsService {
                 },
               });
             }
+            await ensurePlayerWeaponTx(tx, dbPlayer.id, itemTpl);
             if (dbPlayer.id === player.id) {
               unlockedItem = {
                 id: itemTpl.id,
