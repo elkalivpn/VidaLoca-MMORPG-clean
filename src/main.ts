@@ -4,7 +4,9 @@ import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import express from 'express';
+import type * as http from 'node:http';
 import { RedisIoAdapter } from './realtime/redis-io.adapter';
+import { NativeWsBridge } from './realtime/native-ws.bridge';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
@@ -134,6 +136,9 @@ async function bootstrap() {
     SwaggerModule.setup('api/docs', app, document);
   }
 
+  const nativeWsBridge = app.get(NativeWsBridge);
+  nativeWsBridge.attach(app.getHttpServer() as http.Server);
+
   await app.listen(port);
 
   const logger = new Logger('Bootstrap');
@@ -144,6 +149,7 @@ async function bootstrap() {
     logger.log('📚 Swagger disabled in production');
   }
   logger.log(`🔌 WebSocket → ws://localhost:${port}/game`);
+  logger.log(`🎮 Native UE5 WebSocket → ws://localhost:${port}/ws-native`);
   logger.log(
     `🌍 CORS: ${isProduction ? frontendOrigins.join(', ') : 'development (open)'}`,
   );

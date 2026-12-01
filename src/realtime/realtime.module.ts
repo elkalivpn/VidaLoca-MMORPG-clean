@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { RealtimeGateway } from './realtime.gateway';
+import { NativeWsBridge } from './native-ws.bridge';
 import { PrismaModule } from '../prisma/prisma.module';
 import { WorldModule } from '../world/world.module';
 
@@ -20,7 +21,7 @@ import { WorldModule } from '../world/world.module';
       inject: [ConfigService],
     }),
   ],
-  providers: [RealtimeGateway],
-  exports: [RealtimeGateway],
+  providers: [RealtimeGateway, NativeWsBridge],
+  exports: [RealtimeGateway, NativeWsBridge],
 })
 export class RealtimeModule {}

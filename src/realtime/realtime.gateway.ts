@@ -30,11 +30,21 @@ import { AntiCheatService } from '../security/anti-cheat.service';
 import { AntiPromptInjectionService } from '../security/anti-prompt-injection.service';
 import { WorldService } from '../world/world.service';
 
-interface AuthenticatedSocket extends Socket {
+export interface AuthenticatedSocket extends Socket {
   userId?: string;
   playerId?: string;
   displayName?: string;
   locationId?: string;
+}
+
+export interface NativeBroadcaster {
+  emitToRoom: (
+    room: string,
+    event: string,
+    data: unknown,
+    excludeSocketId?: string,
+  ) => void;
+  emitAll: (event: string, data: unknown) => void;
 }
 
 export interface PresenceEntry {
@@ -125,6 +135,21 @@ export class RealtimeGateway
   private worldEventTimer?: ReturnType<typeof setInterval>;
   private worldEventInitialTimer?: ReturnType<typeof setTimeout>;
   private tickTimer?: ReturnType<typeof setInterval>;
+  private nativeBroadcaster?: NativeBroadcaster;
+
+  registerNativeBroadcaster(broadcaster: NativeBroadcaster) {
+    this.nativeBroadcaster = broadcaster;
+  }
+
+  private broadcastRoom(room: string, event: string, data: unknown) {
+    this.server?.to(room).emit(event, data);
+    this.nativeBroadcaster?.emitToRoom(room, event, data);
+  }
+
+  private broadcastAll(event: string, data: unknown) {
+    this.server?.emit(event, data);
+    this.nativeBroadcaster?.emitAll(event, data);
+  }
 
   private readonly WORLD_EVENTS = [
     {
@@ -281,11 +306,19 @@ export class RealtimeGateway
       this.dirtyZones.add(client.locationId);
 
       // Notify zone of arrival
-      client.to(`zone:${client.locationId}`).emit('player:joined', {
+      const joinedPayload = {
         playerId: user.player.id,
         displayName: user.player.displayName,
         locationId: client.locationId,
-      });
+      };
+      const zoneRoom = `zone:${client.locationId}`;
+      client.to(zoneRoom).emit('player:joined', joinedPayload);
+      this.nativeBroadcaster?.emitToRoom(
+        zoneRoom,
+        'player:joined',
+        joinedPayload,
+        client.id,
+      );
 
       // Send current zone presence to the new client
       const zonePlayers = this.getZonePresence(client.locationId);
@@ -340,11 +373,19 @@ export class RealtimeGateway
         .catch(() => undefined);
     }
 
-    client.to(`zone:${entry.locationId}`).emit('player:left', {
+    const leftPayload = {
       playerId: entry.playerId,
       displayName: entry.displayName,
       locationId: entry.locationId,
-    });
+    };
+    const zoneRoom = `zone:${entry.locationId}`;
+    client.to(zoneRoom).emit('player:left', leftPayload);
+    this.nativeBroadcaster?.emitToRoom(
+      zoneRoom,
+      'player:left',
+      leftPayload,
+      client.id,
+    );
 
     this.logger.log(`${entry.displayName} disconnected`);
   }
@@ -412,11 +453,19 @@ export class RealtimeGateway
     // Leave old zone room
     if (prevZone) {
       void client.leave(`zone:${prevZone}`);
-      client.to(`zone:${prevZone}`).emit('player:left', {
+      const prevRoom = `zone:${prevZone}`;
+      const leftPayload = {
         playerId: client.playerId,
         displayName: client.displayName,
         locationId: prevZone,
-      });
+      };
+      client.to(prevRoom).emit('player:left', leftPayload);
+      this.nativeBroadcaster?.emitToRoom(
+        prevRoom,
+        'player:left',
+        leftPayload,
+        client.id,
+      );
     }
 
     // Join new zone
@@ -446,11 +495,19 @@ export class RealtimeGateway
       });
     }
 
-    client.to(`zone:${nextZone}`).emit('player:joined', {
+    const nextRoom = `zone:${nextZone}`;
+    const joinedPayload = {
       playerId: client.playerId,
       displayName: client.displayName,
       locationId: nextZone,
-    });
+    };
+    client.to(nextRoom).emit('player:joined', joinedPayload);
+    this.nativeBroadcaster?.emitToRoom(
+      nextRoom,
+      'player:joined',
+      joinedPayload,
+      client.id,
+    );
 
     const zonePlayers = this.getZonePresence(nextZone);
     client.emit('presence:zone', {
@@ -465,7 +522,7 @@ export class RealtimeGateway
     });
 
     // Broadcast world event
-    this.server.emit('world:event', {
+    this.broadcastAll('world:event', {
       type: 'travel',
       displayName: client.displayName,
       from: prevZone,
@@ -531,7 +588,7 @@ export class RealtimeGateway
       timestamp: new Date().toISOString(),
     };
 
-    this.server.to(`zone:${locationId}`).emit('chat:message', payload);
+    this.broadcastRoom(`zone:${locationId}`, 'chat:message', payload);
     return { ok: true, ...payload };
   }
 
@@ -587,7 +644,7 @@ export class RealtimeGateway
       timestamp: new Date().toISOString(),
     };
 
-    this.server.emit('chat:message', payload);
+    this.broadcastAll('chat:message', payload);
     return { ok: true, ...payload };
   }
 
@@ -753,9 +810,11 @@ export class RealtimeGateway
       timestamp: new Date().toISOString(),
     };
 
-    this.server
-      .to(`zone:${client.locationId || 'madrid_centro'}`)
-      .emit('combat:shot', payload);
+    this.broadcastRoom(
+      `zone:${client.locationId || 'madrid_centro'}`,
+      'combat:shot',
+      payload,
+    );
 
     return { ok: true, ...payload };
   }
@@ -880,12 +939,14 @@ export class RealtimeGateway
       timestamp,
     };
 
-    this.server
-      .to(`zone:${entry.locationId}`)
-      .emit('combat:damaged', damagePayload);
+    this.broadcastRoom(
+      `zone:${entry.locationId}`,
+      'combat:damaged',
+      damagePayload,
+    );
 
     if (knockout) {
-      this.server.to(`zone:${entry.locationId}`).emit('world:event', {
+      this.broadcastRoom(`zone:${entry.locationId}`, 'world:event', {
         type: 'pvp_ko',
         title: 'KO en la calle',
         message: narrative,
@@ -983,7 +1044,7 @@ export class RealtimeGateway
       const players = this.getZoneSnapshotPlayers(locationId);
       if (players.length === 0) continue;
 
-      this.server.to(`zone:${locationId}`).emit('world:snapshot', {
+      this.broadcastRoom(`zone:${locationId}`, 'world:snapshot', {
         locationId,
         timestamp,
         players,
@@ -1007,7 +1068,7 @@ export class RealtimeGateway
 
   /** Broadcast a world event to everyone */
   emitWorldEvent(event: { type: string; [key: string]: unknown }) {
-    this.server.emit('world:event', {
+    this.broadcastAll('world:event', {
       ...event,
       timestamp: new Date().toISOString(),
     });
@@ -1015,12 +1076,12 @@ export class RealtimeGateway
 
   /** Notify a specific user */
   emitToUser(userId: string, event: string, data: unknown) {
-    this.server.to(`user:${userId}`).emit(event, data);
+    this.broadcastRoom(`user:${userId}`, event, data);
   }
 
   /** Notify everyone in a zone */
   emitToZone(locationId: string, event: string, data: unknown) {
-    this.server.to(`zone:${locationId}`).emit(event, data);
+    this.broadcastRoom(`zone:${locationId}`, event, data);
   }
 
   /** Notify everyone in a zone about pursuit resolution or alerts */
@@ -1030,7 +1091,7 @@ export class RealtimeGateway
     event: 'pursuit:resolved' | 'pursuit:alert' = 'pursuit:resolved',
   ) {
     if (!this.server) return;
-    this.server.to(`zone:${locationId}`).emit(event, {
+    this.broadcastRoom(`zone:${locationId}`, event, {
       ...payload,
       locationId,
       timestamp: new Date().toISOString(),

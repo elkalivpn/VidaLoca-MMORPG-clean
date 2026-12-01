@@ -1,0 +1,13 @@
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+.vscode/
+*.sln
+*.xcworkspace
+*.xcodeproj
+Content/Marketplace/
+Content/Megascans/
+Content/MetaHumans/
