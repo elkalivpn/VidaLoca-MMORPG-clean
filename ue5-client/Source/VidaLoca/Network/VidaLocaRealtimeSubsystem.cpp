@@ -12,7 +12,10 @@ void UVidaLocaRealtimeSubsystem::Deinitialize()
 
 void UVidaLocaRealtimeSubsystem::Connect(const FString& JwtToken)
 {
-	Disconnect();
+	bIntentionalDisconnect = false;
+	ReconnectAttempts = 0;
+	NextReconnectAtSec = 0.0;
+	bIsReconnecting = false;
 
 	if (JwtToken.IsEmpty())
 	{
@@ -20,28 +23,19 @@ void UVidaLocaRealtimeSubsystem::Connect(const FString& JwtToken)
 		return;
 	}
 
-	if (!FModuleManager::Get().IsModuleLoaded(TEXT("WebSockets")))
+	StoredJwtToken = JwtToken;
+
+	if (!MaintenanceTickerHandle.IsValid())
 	{
-		FModuleManager::Get().LoadModule(TEXT("WebSockets"));
+		MaintenanceTickerHandle = FTSTicker::GetCoreTicker().AddTicker(
+			FTickerDelegate::CreateUObject(this, &UVidaLocaRealtimeSubsystem::HandleMaintenanceTick),
+			1.0f);
 	}
 
-	const FString Separator = WsNativeUrl.Contains(TEXT("?")) ? TEXT("&") : TEXT("?");
-	const FString FullUrl = FString::Printf(TEXT("%s%stoken=%s"), *WsNativeUrl, *Separator, *JwtToken);
-
-	Socket = FWebSocketsModule::Get().CreateWebSocket(FullUrl, TEXT(""));
-	Socket->OnConnected().AddLambda([]()
-	{
-		UE_LOG(LogVidaLoca, Log, TEXT("Connected to VidaLoca /ws-native"));
-	});
-	Socket->OnConnectionError().AddLambda([](const FString& Error)
-	{
-		UE_LOG(LogVidaLoca, Error, TEXT("WebSocket error: %s"), *Error);
-	});
-	Socket->OnMessage().AddUObject(this, &UVidaLocaRealtimeSubsystem::HandleMessage);
-	Socket->Connect();
+	OpenSocketInternal();
 }
 
-void UVidaLocaRealtimeSubsystem::Disconnect()
+void UVidaLocaRealtimeSubsystem::OpenSocketInternal()
 {
 	if (Socket.IsValid())
 	{
@@ -51,6 +45,120 @@ void UVidaLocaRealtimeSubsystem::Disconnect()
 		}
 		Socket.Reset();
 	}
+
+	if (StoredJwtToken.IsEmpty())
+	{
+		return;
+	}
+
+	if (!FModuleManager::Get().IsModuleLoaded(TEXT("WebSockets")))
+	{
+		FModuleManager::Get().LoadModule(TEXT("WebSockets"));
+	}
+
+	const FString Separator = WsNativeUrl.Contains(TEXT("?")) ? TEXT("&") : TEXT("?");
+	const FString FullUrl = FString::Printf(TEXT("%s%stoken=%s"), *WsNativeUrl, *Separator, *StoredJwtToken);
+
+	Socket = FWebSocketsModule::Get().CreateWebSocket(FullUrl, TEXT(""));
+
+	TWeakObjectPtr<UVidaLocaRealtimeSubsystem> WeakThis(this);
+	Socket->OnConnected().AddLambda([WeakThis]()
+	{
+		if (UVidaLocaRealtimeSubsystem* Self = WeakThis.Get())
+		{
+			Self->ReconnectAttempts = 0;
+			Self->NextReconnectAtSec = 0.0;
+			Self->bIsReconnecting = false;
+			Self->LastPingSentSec = FPlatformTime::Seconds();
+			Self->SendEvent(TEXT("ping"), MakeShared<FJsonObject>());
+			Self->OnConnectionStateChanged.Broadcast(true);
+			UE_LOG(LogVidaLoca, Log, TEXT("Connected to VidaLoca /ws-native"));
+		}
+	});
+
+	Socket->OnConnectionError().AddLambda([WeakThis](const FString& Error)
+	{
+		UE_LOG(LogVidaLoca, Error, TEXT("WebSocket error: %s"), *Error);
+		if (UVidaLocaRealtimeSubsystem* Self = WeakThis.Get())
+		{
+			Self->OnConnectionStateChanged.Broadcast(false);
+			Self->ScheduleReconnect();
+		}
+	});
+
+	Socket->OnClosed().AddLambda([WeakThis](int32 StatusCode, const FString& Reason, bool)
+	{
+		UE_LOG(LogVidaLoca, Warning, TEXT("WebSocket closed (%d): %s"), StatusCode, *Reason);
+		if (UVidaLocaRealtimeSubsystem* Self = WeakThis.Get())
+		{
+			Self->OnConnectionStateChanged.Broadcast(false);
+			if (!Self->bIntentionalDisconnect)
+			{
+				Self->ScheduleReconnect();
+			}
+		}
+	});
+
+	Socket->OnMessage().AddUObject(this, &UVidaLocaRealtimeSubsystem::HandleMessage);
+	Socket->Connect();
+}
+
+void UVidaLocaRealtimeSubsystem::ScheduleReconnect()
+{
+	if (bIntentionalDisconnect || StoredJwtToken.IsEmpty())
+	{
+		return;
+	}
+	bIsReconnecting = true;
+	const double BackoffSec = FMath::Min(15.0, FMath::Pow(2.0, static_cast<double>(FMath::Min(ReconnectAttempts, 4))));
+	ReconnectAttempts++;
+	NextReconnectAtSec = FPlatformTime::Seconds() + BackoffSec;
+}
+
+bool UVidaLocaRealtimeSubsystem::HandleMaintenanceTick(float DeltaTime)
+{
+	const double Now = FPlatformTime::Seconds();
+
+	if (IsConnected())
+	{
+		if (Now - LastPingSentSec >= 15.0)
+		{
+			LastPingSentSec = Now;
+			SendEvent(TEXT("ping"), MakeShared<FJsonObject>());
+		}
+	}
+	else if (!bIntentionalDisconnect && NextReconnectAtSec > 0.0 && Now >= NextReconnectAtSec)
+	{
+		NextReconnectAtSec = 0.0;
+		OpenSocketInternal();
+	}
+
+	return true;
+}
+
+void UVidaLocaRealtimeSubsystem::Disconnect()
+{
+	bIntentionalDisconnect = true;
+	bIsReconnecting = false;
+	NextReconnectAtSec = 0.0;
+	StoredJwtToken.Empty();
+
+	if (MaintenanceTickerHandle.IsValid())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(MaintenanceTickerHandle);
+		MaintenanceTickerHandle.Reset();
+	}
+
+	if (Socket.IsValid())
+	{
+		if (Socket->IsConnected())
+		{
+			Socket->Close();
+		}
+		Socket.Reset();
+	}
+
+	OnConnectionStateChanged.Broadcast(false);
 }
 
 bool UVidaLocaRealtimeSubsystem::IsConnected() const
@@ -63,6 +171,7 @@ void UVidaLocaRealtimeSubsystem::SendPlayerMove(
 	float YawDegrees,
 	const FString& Anim,
 	const FString& VehicleId,
+	const FString& VehicleClass,
 	bool bIsDrifting)
 {
 	if (!IsConnected())
@@ -88,6 +197,10 @@ void UVidaLocaRealtimeSubsystem::SendPlayerMove(
 	{
 		Data->SetStringField(TEXT("vehicleId"), VehicleId);
 	}
+	if (!VehicleClass.IsEmpty())
+	{
+		Data->SetStringField(TEXT("vehicleClass"), VehicleClass);
+	}
 	Data->SetBoolField(TEXT("isDrifting"), bIsDrifting);
 
 	SendEvent(TEXT("player:move"), Data);
@@ -95,15 +208,34 @@ void UVidaLocaRealtimeSubsystem::SendPlayerMove(
 
 void UVidaLocaRealtimeSubsystem::SendCombatFire(const FVector& MuzzleLocationCm, const FVector& ForwardDir, const FString& WeaponType)
 {
+	FVector2D Dir2D(ForwardDir.X, ForwardDir.Y);
+	if (!Dir2D.Normalize())
+	{
+		Dir2D = FVector2D(1.0f, 0.0f);
+	}
+
 	TSharedPtr<FJsonObject> Data = MakeShared<FJsonObject>();
 	Data->SetNumberField(TEXT("x"), MuzzleLocationCm.X / 100.0);
 	Data->SetNumberField(TEXT("y"), MuzzleLocationCm.Z / 100.0);
 	Data->SetNumberField(TEXT("z"), MuzzleLocationCm.Y / 100.0);
-	Data->SetNumberField(TEXT("dirX"), ForwardDir.X);
-	Data->SetNumberField(TEXT("dirZ"), ForwardDir.Y);
+	Data->SetNumberField(TEXT("dirX"), Dir2D.X);
+	Data->SetNumberField(TEXT("dirZ"), Dir2D.Y);
 	Data->SetStringField(TEXT("weaponType"), WeaponType);
 
 	SendEvent(TEXT("combat:fire"), Data);
+}
+
+void UVidaLocaRealtimeSubsystem::SendCombatPvpHit(const FString& TargetPlayerId, const FString& AttackType, const FString& WeaponType)
+{
+	if (TargetPlayerId.IsEmpty())
+	{
+		return;
+	}
+	TSharedPtr<FJsonObject> Data = MakeShared<FJsonObject>();
+	Data->SetStringField(TEXT("targetPlayerId"), TargetPlayerId);
+	Data->SetStringField(TEXT("attackType"), AttackType.IsEmpty() ? TEXT("SHOT") : AttackType);
+	Data->SetStringField(TEXT("weaponType"), WeaponType.IsEmpty() ? TEXT("PISTOL") : WeaponType);
+	SendEvent(TEXT("combat:pvp-hit"), Data);
 }
 
 void UVidaLocaRealtimeSubsystem::SendZoneChat(const FString& Message)
@@ -113,11 +245,23 @@ void UVidaLocaRealtimeSubsystem::SendZoneChat(const FString& Message)
 	SendEvent(TEXT("chat:zone"), Data);
 }
 
+void UVidaLocaRealtimeSubsystem::SendGlobalChat(const FString& Message)
+{
+	TSharedPtr<FJsonObject> Data = MakeShared<FJsonObject>();
+	Data->SetStringField(TEXT("message"), Message);
+	SendEvent(TEXT("chat:global"), Data);
+}
+
 void UVidaLocaRealtimeSubsystem::JoinZone(const FString& LocationId)
 {
 	TSharedPtr<FJsonObject> Data = MakeShared<FJsonObject>();
 	Data->SetStringField(TEXT("locationId"), LocationId);
 	SendEvent(TEXT("zone:join"), Data);
+}
+
+void UVidaLocaRealtimeSubsystem::RequestPresence()
+{
+	SendEvent(TEXT("presence:request"), MakeShared<FJsonObject>());
 }
 
 void UVidaLocaRealtimeSubsystem::SendEvent(const FString& EventName, const TSharedPtr<FJsonObject>& Data)
@@ -159,6 +303,15 @@ void UVidaLocaRealtimeSubsystem::HandleMessage(const FString& RawJson)
 	}
 	const TSharedPtr<FJsonObject>& Data = *DataPtr;
 
+	if (EventName == TEXT("pong"))
+	{
+		if (LastPingSentSec > 0.0)
+		{
+			CurrentPingMs = static_cast<float>((FPlatformTime::Seconds() - LastPingSentSec) * 1000.0);
+		}
+		return;
+	}
+
 	if (EventName == TEXT("connected"))
 	{
 		FString DisplayName;
@@ -167,6 +320,16 @@ void UVidaLocaRealtimeSubsystem::HandleMessage(const FString& RawJson)
 		Data->TryGetStringField(TEXT("displayName"), DisplayName);
 		Data->TryGetStringField(TEXT("locationId"), LocationId);
 		OnConnected.Broadcast(LocalPlayerId, DisplayName, LocationId);
+		return;
+	}
+
+	if (EventName == TEXT("presence:zone"))
+	{
+		FString LocationId;
+		Data->TryGetStringField(TEXT("locationId"), LocationId);
+		const TArray<TSharedPtr<FJsonValue>>* PlayersArray = nullptr;
+		const int32 Count = (Data->TryGetArrayField(TEXT("players"), PlayersArray) && PlayersArray) ? PlayersArray->Num() : 0;
+		OnPresenceUpdated.Broadcast(LocationId, Count);
 		return;
 	}
 
@@ -261,5 +424,37 @@ void UVidaLocaRealtimeSubsystem::HandleMessage(const FString& RawJson)
 			Channel = TEXT("zone");
 		}
 		OnChatMessage.Broadcast(Sender, Msg, Channel);
+		return;
+	}
+
+	if (EventName == TEXT("world:event"))
+	{
+		FVidaLocaWorldEvent Ev;
+		Data->TryGetStringField(TEXT("type"), Ev.Type);
+		Data->TryGetStringField(TEXT("title"), Ev.Title);
+		Data->TryGetStringField(TEXT("message"), Ev.Message);
+		Data->TryGetStringField(TEXT("zone"), Ev.Zone);
+		Data->TryGetStringField(TEXT("severity"), Ev.Severity);
+		OnWorldEvent.Broadcast(Ev);
+		return;
+	}
+
+	if (EventName == TEXT("pursuit:alert") || EventName == TEXT("pursuit:resolved"))
+	{
+		FString Title, Detail;
+		if (!Data->TryGetStringField(TEXT("title"), Title))
+		{
+			Title = EventName == TEXT("pursuit:alert") ? TEXT("ALERTA POLICIAL") : TEXT("PERSECUCIÓN FINALIZADA");
+		}
+		Data->TryGetStringField(TEXT("message"), Detail);
+		OnPursuitAlert.Broadcast(Title, Detail);
+		return;
+	}
+
+	if (EventName == TEXT("error"))
+	{
+		FString ErrMsg;
+		Data->TryGetStringField(TEXT("message"), ErrMsg);
+		UE_LOG(LogVidaLoca, Warning, TEXT("Server WS error: %s"), *ErrMsg);
 	}
 }

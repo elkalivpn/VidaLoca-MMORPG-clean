@@ -6,6 +6,7 @@
 #include "VidaLocaGameMode.generated.h"
 
 class AVidaLocaCharacter;
+class AVidaLocaHUD;
 
 UCLASS()
 class VIDALOCA_API AVidaLocaGameMode : public AGameModeBase
@@ -24,9 +25,32 @@ private:
 	UPROPERTY()
 	TMap<FString, TObjectPtr<AVidaLocaCharacter>> RemoteProxies;
 
+	AVidaLocaHUD* ResolvePrimaryHud() const;
+
+	UFUNCTION()
+	void HandleManifestLoaded(const FVidaLocaClientManifest& Manifest);
+
+	UFUNCTION()
+	void HandleAuthCompleted(bool bSuccess, const FString& ErrorMessage);
+
+	UFUNCTION()
+	void HandleApiActionResult(const FString& Endpoint, bool bSuccess, const FString& Message);
+
 	UFUNCTION()
 	void HandleWorldSnapshot(const TArray<FVidaLocaRemotePlayer>& Players);
 
 	UFUNCTION()
 	void HandlePlayerLeft(const FString& PlayerId);
+
+	UFUNCTION()
+	void HandleCombatShot(const FVidaLocaCombatShot& Shot);
+
+	UFUNCTION()
+	void HandleCombatDamaged(const FVidaLocaCombatDamage& DamageEvent);
+
+	UFUNCTION()
+	void HandleWorldEvent(const FVidaLocaWorldEvent& EventData);
+
+	UFUNCTION()
+	void HandleChatMessage(const FString& SenderName, const FString& Message, const FString& Channel);
 };

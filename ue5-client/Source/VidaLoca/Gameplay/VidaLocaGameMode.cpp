@@ -1,11 +1,19 @@
 #include "VidaLocaGameMode.h"
-#include "VidaLocaCharacter.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "Gameplay/VidaLocaCharacter.h"
+#include "Gameplay/VidaLocaPlayerController.h"
+#include "Gameplay/VidaLocaPoiActor.h"
+#include "Network/VidaLocaApiSubsystem.h"
 #include "Network/VidaLocaRealtimeSubsystem.h"
+#include "UI/VidaLocaHUD.h"
 
 AVidaLocaGameMode::AVidaLocaGameMode()
 {
 	DefaultPawnClass = AVidaLocaCharacter::StaticClass();
 	RemotePlayerClass = AVidaLocaCharacter::StaticClass();
+	PlayerControllerClass = AVidaLocaPlayerController::StaticClass();
+	HUDClass = AVidaLocaHUD::StaticClass();
 }
 
 void AVidaLocaGameMode::BeginPlay()
@@ -14,10 +22,99 @@ void AVidaLocaGameMode::BeginPlay()
 
 	if (UGameInstance* GI = GetGameInstance())
 	{
+		if (UVidaLocaApiSubsystem* Api = GI->GetSubsystem<UVidaLocaApiSubsystem>())
+		{
+			Api->OnManifestLoaded.AddDynamic(this, &AVidaLocaGameMode::HandleManifestLoaded);
+			Api->OnAuthCompleted.AddDynamic(this, &AVidaLocaGameMode::HandleAuthCompleted);
+			Api->OnApiActionResult.AddDynamic(this, &AVidaLocaGameMode::HandleApiActionResult);
+			Api->FetchManifest();
+		}
+
 		if (UVidaLocaRealtimeSubsystem* Rt = GI->GetSubsystem<UVidaLocaRealtimeSubsystem>())
 		{
 			Rt->OnWorldSnapshot.AddDynamic(this, &AVidaLocaGameMode::HandleWorldSnapshot);
 			Rt->OnPlayerLeft.AddDynamic(this, &AVidaLocaGameMode::HandlePlayerLeft);
+			Rt->OnCombatShot.AddDynamic(this, &AVidaLocaGameMode::HandleCombatShot);
+			Rt->OnCombatDamaged.AddDynamic(this, &AVidaLocaGameMode::HandleCombatDamaged);
+			Rt->OnWorldEvent.AddDynamic(this, &AVidaLocaGameMode::HandleWorldEvent);
+			Rt->OnChatMessage.AddDynamic(this, &AVidaLocaGameMode::HandleChatMessage);
+		}
+	}
+}
+
+AVidaLocaHUD* AVidaLocaGameMode::ResolvePrimaryHud() const
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			return Cast<AVidaLocaHUD>(PC->GetHUD());
+		}
+	}
+	return nullptr;
+}
+
+void AVidaLocaGameMode::HandleManifestLoaded(const FVidaLocaClientManifest& Manifest)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	TSet<FString> ExistingPois;
+	for (TActorIterator<AVidaLocaPoiActor> It(World); It; ++It)
+	{
+		ExistingPois.Add((*It)->PoiId);
+	}
+
+	for (const FVidaLocaDistrictPoi& Poi : Manifest.VerticalSlicePois)
+	{
+		if (Poi.PoiId.IsEmpty() || ExistingPois.Contains(Poi.PoiId))
+		{
+			continue;
+		}
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (AVidaLocaPoiActor* SpawnedPoi = World->SpawnActor<AVidaLocaPoiActor>(AVidaLocaPoiActor::StaticClass(), Poi.WorldLocationCm, FRotator::ZeroRotator, Params))
+		{
+			SpawnedPoi->ConfigureFromManifest(Poi);
+		}
+	}
+}
+
+void AVidaLocaGameMode::HandleAuthCompleted(bool bSuccess, const FString& ErrorMessage)
+{
+	UGameInstance* GI = GetGameInstance();
+	UVidaLocaApiSubsystem* Api = GI ? GI->GetSubsystem<UVidaLocaApiSubsystem>() : nullptr;
+	UVidaLocaRealtimeSubsystem* Rt = GI ? GI->GetSubsystem<UVidaLocaRealtimeSubsystem>() : nullptr;
+	AVidaLocaHUD* HUD = ResolvePrimaryHud();
+
+	if (bSuccess && Api)
+	{
+		if (Rt)
+		{
+			Rt->Connect(Api->GetAccessToken());
+		}
+		Api->FetchStreetState();
+		if (HUD)
+		{
+			HUD->PushNarrativeFeed(FString::Printf(TEXT("Conectado como %s · Madrid Centro"), *Api->GetCachedProfile().DisplayName));
+		}
+	}
+	else if (HUD)
+	{
+		HUD->PushNarrativeFeed(FString::Printf(TEXT("Error de acceso: %s"), *ErrorMessage), true);
+	}
+}
+
+void AVidaLocaGameMode::HandleApiActionResult(const FString&, bool bSuccess, const FString& Message)
+{
+	if (AVidaLocaHUD* HUD = ResolvePrimaryHud())
+	{
+		if (!Message.IsEmpty())
+		{
+			HUD->PushNarrativeFeed(Message, !bSuccess);
 		}
 	}
 }
@@ -72,5 +169,43 @@ void AVidaLocaGameMode::HandlePlayerLeft(const FString& PlayerId)
 			Found->Get()->Destroy();
 		}
 		RemoteProxies.Remove(PlayerId);
+	}
+}
+
+void AVidaLocaGameMode::HandleCombatShot(const FVidaLocaCombatShot& Shot)
+{
+	if (TObjectPtr<AVidaLocaCharacter>* Found = RemoteProxies.Find(Shot.PlayerId))
+	{
+		if (IsValid(Found->Get()))
+		{
+			Found->Get()->SpawnRemoteShotEffects(Shot);
+		}
+	}
+}
+
+void AVidaLocaGameMode::HandleCombatDamaged(const FVidaLocaCombatDamage& DamageEvent)
+{
+	if (AVidaLocaHUD* HUD = ResolvePrimaryHud())
+	{
+		const FString Text = !DamageEvent.Narrative.IsEmpty()
+			? DamageEvent.Narrative
+			: FString::Printf(TEXT("Impacto -%d HP"), DamageEvent.Damage);
+		HUD->PushNarrativeFeed(Text, DamageEvent.bKnockout);
+	}
+}
+
+void AVidaLocaGameMode::HandleWorldEvent(const FVidaLocaWorldEvent& EventData)
+{
+	if (AVidaLocaHUD* HUD = ResolvePrimaryHud())
+	{
+		HUD->SetWorldEventBanner(EventData);
+	}
+}
+
+void AVidaLocaGameMode::HandleChatMessage(const FString& SenderName, const FString& Message, const FString& Channel)
+{
+	if (AVidaLocaHUD* HUD = ResolvePrimaryHud())
+	{
+		HUD->PushChatEntry(SenderName, Message, Channel);
 	}
 }

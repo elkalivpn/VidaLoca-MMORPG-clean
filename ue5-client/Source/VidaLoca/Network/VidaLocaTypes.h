@@ -4,6 +4,114 @@
 #include "VidaLocaTypes.generated.h"
 
 USTRUCT(BlueprintType)
+struct FVidaLocaWeaponLoadout
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	FString WeaponId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	FString Name;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	FString Category = TEXT("PISTOL");
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	int32 Damage = 22;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	int32 Accuracy = 78;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	int32 FireRate = 3;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	int32 Ammo = 15;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	bool bEquipped = false;
+};
+
+USTRUCT(BlueprintType)
+struct FVidaLocaVehicleLoadout
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	FString VehicleId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	FString Name;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	FString VehicleClass = TEXT("SPORTS");
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	int32 Condition = 100;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	bool bIsPrimary = false;
+};
+
+USTRUCT(BlueprintType)
+struct FVidaLocaDistrictPoi
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|World")
+	FString PoiId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|World")
+	FString Label;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|World")
+	FString ActionId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|World")
+	FVector WorldLocationCm = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|World")
+	float RadiusCm = 500.0f;
+};
+
+USTRUCT(BlueprintType)
+struct FVidaLocaStreetAction
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|World")
+	FString ActionId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|World")
+	FString Label;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|World")
+	FString Description;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|World")
+	int32 EnergyCost = 10;
+};
+
+USTRUCT(BlueprintType)
+struct FVidaLocaStreetState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|World")
+	FString LocationId = TEXT("madrid_centro");
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|World")
+	FString ZoneName = TEXT("Madrid Centro");
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|World")
+	FString Vibe;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|World")
+	TArray<FVidaLocaStreetAction> Actions;
+};
+
+USTRUCT(BlueprintType)
 struct FVidaLocaPlayerProfile
 {
 	GENERATED_BODY()
@@ -27,6 +135,15 @@ struct FVidaLocaPlayerProfile
 	int32 VidaCoins = 0;
 
 	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Player")
+	int32 Health = 100;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Player")
+	int32 Energy = 100;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Player")
+	int32 Reputation = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Player")
 	int32 Heat = 0;
 
 	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Player")
@@ -37,6 +154,12 @@ struct FVidaLocaPlayerProfile
 
 	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Player")
 	bool bIsVip = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	TArray<FVidaLocaWeaponLoadout> Weapons;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Loadout")
+	TArray<FVidaLocaVehicleLoadout> Vehicles;
 };
 
 USTRUCT(BlueprintType)
@@ -118,6 +241,63 @@ struct FVidaLocaCombatDamage
 };
 
 USTRUCT(BlueprintType)
+struct FVidaLocaCombatResult
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	bool bVictory = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	double EurosDelta = 0.0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	int32 XpGained = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	int32 HeatDelta = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	FString Narrative;
+};
+
+USTRUCT(BlueprintType)
+struct FVidaLocaWorldEvent
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Realtime")
+	FString Type;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Realtime")
+	FString Title;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Realtime")
+	FString Message;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Realtime")
+	FString Zone;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Realtime")
+	FString Severity = TEXT("info");
+};
+
+USTRUCT(BlueprintType)
+struct FVidaLocaChatEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Realtime")
+	FString SenderName;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Realtime")
+	FString Message;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Realtime")
+	FString Channel = TEXT("zone");
+};
+
+USTRUCT(BlueprintType)
 struct FVidaLocaClientManifest
 {
 	GENERATED_BODY()
@@ -136,4 +316,13 @@ struct FVidaLocaClientManifest
 
 	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
 	FString VerticalSliceZone;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
+	FString MapPath = TEXT("/Game/Maps/L_MadridCentro_GranVia");
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
+	int32 FootprintMeters = 160;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
+	TArray<FVidaLocaDistrictPoi> VerticalSlicePois;
 };

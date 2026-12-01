@@ -6,6 +6,8 @@ public class VidaLoca : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
+		PublicIncludePaths.Add(ModuleDirectory);
+
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core",
@@ -20,7 +22,8 @@ public class VidaLoca : ModuleRules
 			"UMG",
 			"Slate",
 			"SlateCore",
-			"ChaosVehicles"
+			"ChaosVehicles",
+			"Niagara"
 		});
 	}
 }

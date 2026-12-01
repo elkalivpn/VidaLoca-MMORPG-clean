@@ -15,6 +15,24 @@ describe('ClientManifestController', () => {
       'wss://vidaloca-mmorpg-clean-production.up.railway.app/ws-native',
     );
     expect(manifest.verticalSliceZone).toBe('madrid_centro');
+    expect(manifest.verticalSlice.zoneId).toBe('madrid_centro');
+    expect(manifest.verticalSlice.mapPath).toBe(
+      '/Game/Maps/L_MadridCentro_GranVia',
+    );
+    expect(manifest.verticalSlice.pois.map((poi) => poi.id)).toEqual([
+      'movidas',
+      'garaje',
+      'piso_franco',
+      'comisaria',
+    ]);
+    expect(manifest.verticalSlice.starterWeapons).toEqual([
+      'Glock 19 Táctica',
+      'Desert Eagle Baño Oro',
+    ]);
+    expect(manifest.verticalSlice.starterVehicles).toEqual([
+      'Sports Coupe',
+      'Spanish Police Cruiser',
+    ]);
     expect(manifest.supportedZonesCount).toBeGreaterThan(0);
   });
 

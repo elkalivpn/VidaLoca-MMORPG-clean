@@ -1,0 +1,78 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "WheeledVehiclePawn.h"
+#include "VidaLocaVehiclePawn.generated.h"
+
+class USpringArmComponent;
+class UCameraComponent;
+class AVidaLocaCharacter;
+
+UCLASS()
+class VIDALOCA_API AVidaLocaVehiclePawn : public AWheeledVehiclePawn
+{
+	GENERATED_BODY()
+
+public:
+	AVidaLocaVehiclePawn();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "VidaLoca|Vehicle|Camera")
+	TObjectPtr<USpringArmComponent> SpringArm;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "VidaLoca|Vehicle|Camera")
+	TObjectPtr<UCameraComponent> VehicleCamera;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Vehicle")
+	FString VehicleId = TEXT("veh-madrid-sports-01");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Vehicle")
+	FString VehicleClass = TEXT("SPORTS");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Vehicle")
+	bool bIsPoliceCruiser = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Vehicle")
+	bool bSirenActive = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Vehicle")
+	FVector ExitOffset = FVector(0.0f, -210.0f, 95.0f);
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Vehicle")
+	bool bIsDrifting = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Vehicle")
+	float SpeedKmh = 0.0f;
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Vehicle")
+	void ApplyThrottleAndBrake(float AxisValue);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Vehicle")
+	void ApplySteering(float AxisValue);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Vehicle")
+	void SetHandbrake(bool bPressed);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Vehicle")
+	void AddCameraLookInput(const FVector2D& LookAxis);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Vehicle")
+	void ToggleSiren();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Vehicle")
+	bool EnterVehicle(AVidaLocaCharacter* Driver);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Vehicle")
+	bool ExitVehicle();
+
+	UFUNCTION(BlueprintPure, Category = "VidaLoca|Vehicle")
+	bool HasDriver() const { return CurrentDriver.IsValid(); }
+
+protected:
+	TWeakObjectPtr<AVidaLocaCharacter> CurrentDriver;
+	float ThrottleInput = 0.0f;
+	float BrakeInput = 0.0f;
+	float SteeringInput = 0.0f;
+	bool bHandbrakeActive = false;
+};
