@@ -1,6 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { Difficulty, ItemType, MissionMode, MissionStatus } from '@prisma/client';
+import {
+  Difficulty,
+  ItemType,
+  MissionMode,
+  MissionStatus,
+} from '@prisma/client';
 import { MissionsService } from './missions.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AntiCheatService } from '../security/anti-cheat.service';

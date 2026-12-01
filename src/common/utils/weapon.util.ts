@@ -2,7 +2,7 @@ import { ItemType, type Prisma } from '@prisma/client';
 
 export interface WeaponTemplateLike {
   name: string;
-  type?: ItemType | string | null;
+  type?: ItemType | null;
   stats?: unknown;
 }
 

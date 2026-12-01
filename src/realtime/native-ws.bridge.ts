@@ -224,10 +224,20 @@ export class NativeWsBridge implements OnModuleDestroy {
     }
 
     const upgradeHeader = req.headers.upgrade?.toLowerCase();
-    const rawKey = req.headers['sec-websocket-key'];
-    const secKey = Array.isArray(rawKey) ? rawKey[0] : rawKey;
+    const rawKeyHeader = (req.headers as Record<string, unknown>)[
+      'sec-websocket-key'
+    ];
+    let secKey = '';
+    if (typeof rawKeyHeader === 'string') {
+      secKey = rawKeyHeader;
+    } else if (Array.isArray(rawKeyHeader)) {
+      const firstKey: unknown = rawKeyHeader[0];
+      if (typeof firstKey === 'string') {
+        secKey = firstKey;
+      }
+    }
 
-    if (upgradeHeader !== 'websocket' || !secKey || !secKey.trim()) {
+    if (upgradeHeader !== 'websocket' || !secKey.trim()) {
       socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;
@@ -255,7 +265,7 @@ export class NativeWsBridge implements OnModuleDestroy {
     const clientId = `ue5-${randomUUID()}`;
     const rooms = new Set<string>();
 
-    let clientRef: NativeClient | undefined;
+    const clientRef: { current?: NativeClient } = {};
     const adapterImpl: NativeSocketAdapter = {
       id: clientId,
       handshake: {
@@ -263,34 +273,34 @@ export class NativeWsBridge implements OnModuleDestroy {
         headers: req.headers,
       },
       join: (room: string) => {
-        if (!clientRef || clientRef.closed) return;
+        if (!clientRef.current || clientRef.current.closed) return;
         rooms.add(room);
         let members = this.rooms.get(room);
         if (!members) {
           members = new Set();
           this.rooms.set(room, members);
         }
-        members.add(clientRef);
+        members.add(clientRef.current);
       },
       leave: (room: string) => {
-        if (!clientRef) return;
+        if (!clientRef.current) return;
         rooms.delete(room);
         const members = this.rooms.get(room);
         if (members) {
-          members.delete(clientRef);
+          members.delete(clientRef.current);
           if (members.size === 0) {
             this.rooms.delete(room);
           }
         }
       },
       emit: (event: string, data: unknown) => {
-        if (clientRef) {
-          this.sendJson(clientRef, event, data);
+        if (clientRef.current) {
+          this.sendJson(clientRef.current, event, data);
         }
       },
       disconnect: () => {
-        if (clientRef) {
-          this.closeClient(clientRef, 1000, 'Disconnected');
+        if (clientRef.current) {
+          this.closeClient(clientRef.current, 1000, 'Disconnected');
         }
       },
       to: (room: string) => ({
@@ -309,7 +319,7 @@ export class NativeWsBridge implements OnModuleDestroy {
       fragmentChunks: [],
       closed: false,
     };
-    clientRef = client;
+    clientRef.current = client;
 
     this.clients.set(clientId, client);
 
@@ -363,7 +373,11 @@ export class NativeWsBridge implements OnModuleDestroy {
         continue;
       }
 
-      if (frame.opcode === 0x1 || frame.opcode === 0x2 || frame.opcode === 0x0) {
+      if (
+        frame.opcode === 0x1 ||
+        frame.opcode === 0x2 ||
+        frame.opcode === 0x0
+      ) {
         if (!frame.fin) {
           client.fragmentChunks.push(frame.payload);
           const total = client.fragmentChunks.reduce(
