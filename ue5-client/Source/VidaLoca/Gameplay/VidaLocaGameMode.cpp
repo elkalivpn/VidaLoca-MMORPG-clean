@@ -1,4 +1,5 @@
 #include "VidaLocaGameMode.h"
+#include "AI/VidaLocaUrbanDirector.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/VidaLocaCharacter.h"
@@ -38,6 +39,22 @@ void AVidaLocaGameMode::BeginPlay()
 			Rt->OnCombatDamaged.AddDynamic(this, &AVidaLocaGameMode::HandleCombatDamaged);
 			Rt->OnWorldEvent.AddDynamic(this, &AVidaLocaGameMode::HandleWorldEvent);
 			Rt->OnChatMessage.AddDynamic(this, &AVidaLocaGameMode::HandleChatMessage);
+		}
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		bool bHasDirector = false;
+		for (TActorIterator<AVidaLocaUrbanDirector> It(World); It; ++It)
+		{
+			bHasDirector = true;
+			break;
+		}
+		if (!bHasDirector)
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			World->SpawnActor<AVidaLocaUrbanDirector>(AVidaLocaUrbanDirector::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
 		}
 	}
 }

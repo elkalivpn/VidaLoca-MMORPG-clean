@@ -8,6 +8,7 @@
 #include "Network/VidaLocaRealtimeSubsystem.h"
 #include "UI/VidaLocaHudWidget.h"
 #include "UI/VidaLocaLoginWidget.h"
+#include "UI/VidaLocaPhoneWidget.h"
 
 void AVidaLocaHUD::BeginPlay()
 {
@@ -28,9 +29,45 @@ void AVidaLocaHUD::BeginPlay()
 		{
 			ActiveLoginWidget = CreateWidget<UVidaLocaLoginWidget>(PC, LoginWidgetClass);
 		}
+
+		if (PhoneWidgetClass)
+		{
+			ActivePhoneWidget = CreateWidget<UVidaLocaPhoneWidget>(PC, PhoneWidgetClass);
+		}
 	}
 
-	PushNarrativeFeed(TEXT("VidaLoca +18 · Pulsa [F1] para acceso rapido en Madrid Centro"));
+	PushNarrativeFeed(TEXT("VidaLoca +18 · [F1] Acceso rapido   [P] Smartphone MMO"));
+}
+
+void AVidaLocaHUD::TogglePhonePanel()
+{
+	bPhoneVisible = !bPhoneVisible;
+
+	if (!ActivePhoneWidget)
+	{
+		return;
+	}
+
+	APlayerController* PC = GetOwningPlayerController();
+	if (bPhoneVisible)
+	{
+		ActivePhoneWidget->AddToViewport(15);
+		ActivePhoneWidget->OpenApp(EVidaLocaPhoneApp::Shop);
+		if (PC)
+		{
+			PC->bShowMouseCursor = true;
+			PC->SetInputMode(FInputModeGameAndUI());
+		}
+	}
+	else
+	{
+		ActivePhoneWidget->RemoveFromParent();
+		if (PC)
+		{
+			PC->bShowMouseCursor = false;
+			PC->SetInputMode(FInputModeGameOnly());
+		}
+	}
 }
 
 void AVidaLocaHUD::ToggleLoginPanel()
@@ -261,4 +298,59 @@ void AVidaLocaHUD::DrawTacticalOverlay()
 			0.92f);
 		FeedY -= 22.0f;
 	}
+
+	// 6. In-Game Smartphone OS Fallback Panel ([P] toggle)
+	if (bPhoneVisible && !ActivePhoneWidget)
+	{
+		DrawSmartphoneOverlay(Font, Profile, W, H);
+	}
+}
+
+void AVidaLocaHUD::DrawSmartphoneOverlay(UFont* Font, const FVidaLocaPlayerProfile& Profile, float ScreenW, float ScreenH)
+{
+	const float PhoneW = 310.0f;
+	const float PhoneH = 440.0f;
+	const float PhoneX = ScreenW - PhoneW - 24.0f;
+	const float PhoneY = ScreenH - PhoneH - 24.0f;
+
+	DrawRect(FLinearColor(0.02f, 0.025f, 0.04f, 0.92f), PhoneX, PhoneY, PhoneW, PhoneH);
+	DrawRect(FLinearColor(0.84f, 0.11f, 0.24f, 0.95f), PhoneX, PhoneY, PhoneW, 4.0f);
+
+	DrawText(TEXT("VIDALOCA OS · +18"), FLinearColor::White, PhoneX + 18.0f, PhoneY + 14.0f, Font, 1.05f);
+	DrawText(
+		FString::Printf(TEXT("Saldo: %.2f EUR | %d VC"), Profile.Euros, Profile.VidaCoins),
+		FLinearColor(0.95f, 0.78f, 0.25f, 1.0f),
+		PhoneX + 18.0f,
+		PhoneY + 42.0f,
+		Font,
+		0.9f);
+
+	const TCHAR* AppLabels[] = {
+		TEXT("01. Tienda & Armeria (/inventory/shop)"),
+		TEXT("02. Mercado Negro VIP (/marketplace/vip-shop)"),
+		TEXT("03. Subastas P2P (/marketplace/listings)"),
+		TEXT("04. Misiones & Co-op (/missions)"),
+		TEXT("05. Golpes / Heists (/heists)"),
+		TEXT("06. Concesionario Chaos (/vehicles)"),
+		TEXT("07. Inmobiliaria & Rentas (/properties)"),
+		TEXT("08. Casino Clandestino +18 (/casino)"),
+		TEXT("09. Clanes & Territorios (/clans)"),
+		TEXT("10. Facciones & Policia (/factions)")
+	};
+
+	float RowY = PhoneY + 78.0f;
+	for (const TCHAR* Label : AppLabels)
+	{
+		DrawRect(FLinearColor(0.08f, 0.09f, 0.13f, 0.85f), PhoneX + 16.0f, RowY - 2.0f, PhoneW - 32.0f, 26.0f);
+		DrawText(Label, FLinearColor(0.92f, 0.94f, 0.98f, 1.0f), PhoneX + 24.0f, RowY + 2.0f, Font, 0.82f);
+		RowY += 32.0f;
+	}
+
+	DrawText(
+		TEXT("[P] Cerrar Smartphone · Asigna PhoneWidgetClass WBP"),
+		FLinearColor(0.65f, 0.7f, 0.78f, 0.95f),
+		PhoneX + 18.0f,
+		PhoneY + PhoneH - 26.0f,
+		Font,
+		0.78f);
 }

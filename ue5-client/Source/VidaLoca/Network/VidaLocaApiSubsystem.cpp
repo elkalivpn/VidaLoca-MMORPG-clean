@@ -256,12 +256,18 @@ void UVidaLocaApiSubsystem::FetchStreetState()
 			}
 
 			FVidaLocaStreetState State;
-			Data->TryGetStringField(TEXT("locationId"), State.LocationId);
+			TSharedPtr<FJsonObject> ZoneSource = Data;
+			const TSharedPtr<FJsonObject>* ZonePtr = nullptr;
+			if (Data->TryGetObjectField(TEXT("zone"), ZonePtr) && ZonePtr && (*ZonePtr).IsValid())
+			{
+				ZoneSource = *ZonePtr;
+			}
+			ZoneSource->TryGetStringField(TEXT("locationId"), State.LocationId);
 			Data->TryGetStringField(TEXT("zoneName"), State.ZoneName);
-			Data->TryGetStringField(TEXT("vibe"), State.Vibe);
+			ZoneSource->TryGetStringField(TEXT("vibe"), State.Vibe);
 
 			const TArray<TSharedPtr<FJsonValue>>* ActionsArray = nullptr;
-			if (Data->TryGetArrayField(TEXT("actions"), ActionsArray) && ActionsArray)
+			if (ZoneSource->TryGetArrayField(TEXT("actions"), ActionsArray) && ActionsArray)
 			{
 				for (const TSharedPtr<FJsonValue>& Val : *ActionsArray)
 				{
@@ -516,6 +522,88 @@ void UVidaLocaApiSubsystem::SendRequest(
 			}
 
 			Callback(Code >= 200 && Code < 300, Root, Code >= 200 && Code < 300 ? TEXT("") : Raw);
+		});
+
+	Req->ProcessRequest();
+}
+
+void UVidaLocaApiSubsystem::SendAuthenticatedJsonRequest(
+	const FString& Endpoint,
+	const FString& Verb,
+	const FString& JsonBody,
+	TFunction<void(bool, const FString&, const FString&)> Callback,
+	bool bRefreshProfileOnSuccess,
+	bool bIsRetryAfterRefresh)
+{
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
+	Req->SetURL(ApiBaseUrl + Endpoint);
+	Req->SetVerb(Verb);
+	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Req->SetHeader(TEXT("Accept"), TEXT("application/json"));
+
+	if (!AccessToken.IsEmpty())
+	{
+		Req->SetHeader(TEXT("Authorization"), FString::Printf(TEXT("Bearer %s"), *AccessToken));
+	}
+
+	if (!JsonBody.IsEmpty() && Verb != TEXT("GET"))
+	{
+		Req->SetContentAsString(JsonBody);
+	}
+
+	TWeakObjectPtr<UVidaLocaApiSubsystem> WeakThis(this);
+	Req->OnProcessRequestComplete().BindLambda(
+		[WeakThis, Endpoint, Verb, JsonBody, Callback, bRefreshProfileOnSuccess, bIsRetryAfterRefresh](
+			FHttpRequestPtr,
+			FHttpResponsePtr Response,
+			bool bSucceeded)
+		{
+			if (!bSucceeded || !Response.IsValid())
+			{
+				Callback(false, TEXT(""), TEXT("Network error"));
+				return;
+			}
+
+			const int32 Code = Response->GetResponseCode();
+			if (Code == 401 && !bIsRetryAfterRefresh && !Endpoint.StartsWith(TEXT("/auth/")))
+			{
+				if (UVidaLocaApiSubsystem* Self = WeakThis.Get())
+				{
+					if (!Self->RefreshToken.IsEmpty())
+					{
+						Self->RefreshTokenInternal([WeakThis, Endpoint, Verb, JsonBody, Callback, bRefreshProfileOnSuccess](bool bRefreshed)
+						{
+							if (UVidaLocaApiSubsystem* RetrySelf = WeakThis.Get())
+							{
+								if (bRefreshed)
+								{
+									RetrySelf->SendAuthenticatedJsonRequest(
+										Endpoint,
+										Verb,
+										JsonBody,
+										Callback,
+										bRefreshProfileOnSuccess,
+										true);
+									return;
+								}
+							}
+							Callback(false, TEXT(""), TEXT("Session expired (HTTP 401)"));
+						});
+						return;
+					}
+				}
+			}
+
+			const FString Raw = Response->GetContentAsString();
+			const bool bOk = (Code >= 200 && Code < 300);
+			if (bOk && bRefreshProfileOnSuccess)
+			{
+				if (UVidaLocaApiSubsystem* Self = WeakThis.Get())
+				{
+					Self->RefreshPlayerProfile();
+				}
+			}
+			Callback(bOk, Raw, bOk ? TEXT("") : Raw);
 		});
 
 	Req->ProcessRequest();

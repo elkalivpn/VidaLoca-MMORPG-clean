@@ -89,6 +89,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "VidaLoca|Loadout")
 	bool GetPrimaryVehicle(FVidaLocaVehicleLoadout& OutVehicle) const;
 
+	void SendAuthenticatedJsonRequest(
+		const FString& Endpoint,
+		const FString& Verb,
+		const FString& JsonBody,
+		TFunction<void(bool, const FString&, const FString&)> Callback,
+		bool bRefreshProfileOnSuccess = false,
+		bool bIsRetryAfterRefresh = false);
+
 private:
 	FString AccessToken;
 	FString RefreshToken;

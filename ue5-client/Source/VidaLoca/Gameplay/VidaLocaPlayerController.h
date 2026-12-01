@@ -52,6 +52,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ToggleLoginAction;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> TogglePhoneAction;
+
 	void EnsureInputAssetsCreated();
 	void ApplyDefaultMappingContext() const;
 	static void AddKeyMapping(UInputMappingContext* Context, UInputAction* Action, FKey Key, bool bSwizzleYXZ, bool bNegate);
@@ -69,4 +72,5 @@ private:
 	void OnWeapon2Triggered();
 	void OnSirenTriggered();
 	void OnToggleLoginTriggered();
+	void OnTogglePhoneTriggered();
 };

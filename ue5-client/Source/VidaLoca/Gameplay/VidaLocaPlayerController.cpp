@@ -47,6 +47,7 @@ void AVidaLocaPlayerController::EnsureInputAssetsCreated()
 	Weapon2Action = MakeAction(TEXT("IA_VidaLoca_Weapon2"), EInputActionValueType::Boolean);
 	SirenAction = MakeAction(TEXT("IA_VidaLoca_Siren"), EInputActionValueType::Boolean);
 	ToggleLoginAction = MakeAction(TEXT("IA_VidaLoca_ToggleLogin"), EInputActionValueType::Boolean);
+	TogglePhoneAction = MakeAction(TEXT("IA_VidaLoca_TogglePhone"), EInputActionValueType::Boolean);
 
 	AddKeyMapping(DefaultMappingContext, MoveAction, EKeys::W, true, false);
 	AddKeyMapping(DefaultMappingContext, MoveAction, EKeys::S, true, true);
@@ -62,6 +63,7 @@ void AVidaLocaPlayerController::EnsureInputAssetsCreated()
 	DefaultMappingContext->MapKey(Weapon2Action, EKeys::Two);
 	DefaultMappingContext->MapKey(SirenAction, EKeys::G);
 	DefaultMappingContext->MapKey(ToggleLoginAction, EKeys::F1);
+	DefaultMappingContext->MapKey(TogglePhoneAction, EKeys::P);
 }
 
 void AVidaLocaPlayerController::AddKeyMapping(
@@ -123,6 +125,7 @@ void AVidaLocaPlayerController::SetupInputComponent()
 		EnhancedInput->BindAction(Weapon2Action, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnWeapon2Triggered);
 		EnhancedInput->BindAction(SirenAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnSirenTriggered);
 		EnhancedInput->BindAction(ToggleLoginAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnToggleLoginTriggered);
+		EnhancedInput->BindAction(TogglePhoneAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnTogglePhoneTriggered);
 	}
 }
 
@@ -267,5 +270,13 @@ void AVidaLocaPlayerController::OnToggleLoginTriggered()
 	if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(GetHUD()))
 	{
 		HUD->ToggleLoginPanel();
+	}
+}
+
+void AVidaLocaPlayerController::OnTogglePhoneTriggered()
+{
+	if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(GetHUD()))
+	{
+		HUD->TogglePhonePanel();
 	}
 }

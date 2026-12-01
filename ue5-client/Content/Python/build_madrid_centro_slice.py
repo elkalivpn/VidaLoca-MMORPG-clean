@@ -17,10 +17,10 @@ MAP_PATH = f"{MAP_DIR}/L_MadridCentro_GranVia"
 MADRID_ART_DIR = "/Game/Art/Madrid"
 
 MADRID_POIS = [
-    ("movidas", "Callejon de Movidas", "movidas", (-3200.0, 1800.0, 100.0), 500.0),
-    ("garaje", "Garaje Clandestino", "garaje", (3600.0, -2200.0, 100.0), 700.0),
-    ("piso_franco", "Piso Franco", "piso_franco", (-2800.0, -3400.0, 100.0), 500.0),
-    ("comisaria", "Perimetro Comisaria", "comisaria", (4200.0, 3000.0, 100.0), 800.0),
+    ("movidas", "Callejon de Movidas", "pelea_clandestina", (-3200.0, 1800.0, 100.0), 500.0),
+    ("garaje", "Garaje Clandestino", "reparto", (3600.0, -2200.0, 100.0), 700.0),
+    ("piso_franco", "Piso Franco", "huir_calor", (-2800.0, -3400.0, 100.0), 500.0),
+    ("comisaria", "Perimetro Comisaria", "negocio_gris", (4200.0, 3000.0, 100.0), 800.0),
 ]
 
 STREET_LIGHTS = [

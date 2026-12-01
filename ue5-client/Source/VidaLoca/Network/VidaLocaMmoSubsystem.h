@@ -1,0 +1,171 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "VidaLocaMmoSubsystem.generated.h"
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(
+	FOnMmoEndpointResponse,
+	const FString&, AppId,
+	const FString&, Endpoint,
+	bool, bSuccess,
+	const FString&, PayloadOrError);
+
+UCLASS()
+class VIDALOCA_API UVidaLocaMmoSubsystem : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(BlueprintAssignable, Category = "VidaLoca|MMO")
+	FOnMmoEndpointResponse OnMmoResponse;
+
+	// --- Shop & Inventory ---
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Shop")
+	void FetchShopCatalog();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Shop")
+	void BuyShopItem(const FString& TemplateId, int32 Quantity = 1, const FString& Currency = TEXT("EUR"));
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Shop")
+	void EquipInventoryItem(const FString& ItemId);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Shop")
+	void UseInventoryItem(const FString& ItemId);
+
+	// --- VIP & P2P Marketplace ---
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Marketplace")
+	void FetchVipShop();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Marketplace")
+	void BuyVipOffer(const FString& OfferId);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Marketplace")
+	void FetchMarketListings();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Marketplace")
+	void BuyMarketListing(const FString& ListingId);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Marketplace")
+	void CancelMarketListing(const FString& ListingId);
+
+	// --- Missions & Co-op ---
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Missions")
+	void FetchMissionTemplates();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Missions")
+	void FetchMyMissions();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Missions")
+	void StartMission(const FString& TemplateId);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Missions")
+	void AdvanceMission(const FString& MissionId);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Missions")
+	void ClaimMissionReward(const FString& MissionId);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Missions")
+	void CreateCoopSquad(const FString& TemplateId);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Missions")
+	void JoinCoopSquad(const FString& SquadCode);
+
+	// --- Heists ---
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Heists")
+	void FetchHeists();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Heists")
+	void CreateHeistLobby(const FString& HeistId);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Heists")
+	void JoinHeistLobby(const FString& LobbyId, const FString& Role = TEXT("GUNNER"));
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Heists")
+	void ExecuteHeistLobby(const FString& LobbyId);
+
+	// --- Vehicles ---
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Vehicles")
+	void FetchVehicleCatalog();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Vehicles")
+	void BuyVehicle(const FString& TemplateId, const FString& Currency = TEXT("EUR"));
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Vehicles")
+	void SetPrimaryVehicle(const FString& VehicleId);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Vehicles")
+	void RepairVehicle(const FString& VehicleId);
+
+	// --- Properties ---
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Properties")
+	void FetchPropertyCatalog();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Properties")
+	void BuyProperty(const FString& TemplateId, const FString& Currency = TEXT("EUR"));
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Properties")
+	void CollectPropertyRent(const FString& PropertyId);
+
+	// --- Casino (+18) ---
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
+	void FetchCasinoStatus();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
+	void PlayRoulette(double BetAmount, const FString& BetType, const FString& Choice);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
+	void PlayDice(double BetAmount, int32 Target = 7);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
+	void StartBlackjack(double BetAmount);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
+	void BlackjackAction(const FString& Action = TEXT("HIT"));
+
+	// --- Clans & Territories ---
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Clans")
+	void FetchMyClan();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Clans")
+	void CreateClan(const FString& Name, const FString& Tag);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Clans")
+	void JoinClan(const FString& ClanId);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Clans")
+	void DonateToClan(double Amount);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Clans")
+	void FetchClanTerritories();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Clans")
+	void ClaimTerritory(const FString& TerritoryId);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Clans")
+	void CollectTerritoryTax(const FString& TerritoryId);
+
+	// --- Factions & Police ---
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Factions")
+	void FetchFactions();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Factions")
+	void JoinFaction(const FString& FactionCode);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Factions")
+	void FetchWantedList();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Factions")
+	void InterceptSuspect(const FString& SuspectPlayerId);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Factions")
+	void PayBail();
+
+private:
+	void Dispatch(
+		const FString& AppId,
+		const FString& Endpoint,
+		const FString& Verb,
+		const TSharedPtr<class FJsonObject>& Body = nullptr,
+		bool bRefreshProfile = false);
+};

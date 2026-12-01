@@ -1,0 +1,321 @@
+#include "VidaLocaMmoSubsystem.h"
+#include "Dom/JsonObject.h"
+#include "Network/VidaLocaApiSubsystem.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+
+void UVidaLocaMmoSubsystem::Dispatch(
+	const FString& AppId,
+	const FString& Endpoint,
+	const FString& Verb,
+	const TSharedPtr<FJsonObject>& Body,
+	bool bRefreshProfile)
+{
+	UGameInstance* GI = GetGameInstance();
+	UVidaLocaApiSubsystem* Api = GI ? GI->GetSubsystem<UVidaLocaApiSubsystem>() : nullptr;
+	if (!Api)
+	{
+		OnMmoResponse.Broadcast(AppId, Endpoint, false, TEXT("ApiSubsystem unavailable"));
+		return;
+	}
+
+	FString Payload;
+	if (Body.IsValid() && Verb != TEXT("GET"))
+	{
+		TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Payload);
+		FJsonSerializer::Serialize(Body.ToSharedRef(), Writer);
+	}
+	else if (Verb != TEXT("GET"))
+	{
+		Payload = TEXT("{}");
+	}
+
+	TWeakObjectPtr<UVidaLocaMmoSubsystem> WeakThis(this);
+	Api->SendAuthenticatedJsonRequest(
+		Endpoint,
+		Verb,
+		Payload,
+		[WeakThis, AppId, Endpoint](bool bOk, const FString& Raw, const FString& Err)
+		{
+			if (UVidaLocaMmoSubsystem* Self = WeakThis.Get())
+			{
+				Self->OnMmoResponse.Broadcast(AppId, Endpoint, bOk, bOk ? Raw : Err);
+			}
+		},
+		bRefreshProfile);
+}
+
+// --- Shop & Inventory ---
+void UVidaLocaMmoSubsystem::FetchShopCatalog()
+{
+	Dispatch(TEXT("Shop"), TEXT("/inventory/shop"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::BuyShopItem(const FString& TemplateId, int32 Quantity, const FString& Currency)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("templateId"), TemplateId);
+	Body->SetNumberField(TEXT("quantity"), FMath::Clamp(Quantity, 1, 100));
+	Body->SetStringField(TEXT("currency"), Currency);
+	Dispatch(TEXT("Shop"), TEXT("/inventory/buy"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::EquipInventoryItem(const FString& ItemId)
+{
+	Dispatch(TEXT("Shop"), FString::Printf(TEXT("/inventory/equip/%s"), *ItemId), TEXT("POST"), nullptr, true);
+}
+
+void UVidaLocaMmoSubsystem::UseInventoryItem(const FString& ItemId)
+{
+	Dispatch(TEXT("Shop"), FString::Printf(TEXT("/inventory/use/%s"), *ItemId), TEXT("POST"), nullptr, true);
+}
+
+// --- VIP & P2P Marketplace ---
+void UVidaLocaMmoSubsystem::FetchVipShop()
+{
+	Dispatch(TEXT("VipShop"), TEXT("/marketplace/vip-shop"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::BuyVipOffer(const FString& OfferId)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("offerId"), OfferId);
+	Dispatch(TEXT("VipShop"), TEXT("/marketplace/vip-shop/buy"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::FetchMarketListings()
+{
+	Dispatch(TEXT("MarketP2P"), TEXT("/marketplace/listings"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::BuyMarketListing(const FString& ListingId)
+{
+	Dispatch(TEXT("MarketP2P"), FString::Printf(TEXT("/marketplace/listings/%s/buy"), *ListingId), TEXT("POST"), nullptr, true);
+}
+
+void UVidaLocaMmoSubsystem::CancelMarketListing(const FString& ListingId)
+{
+	Dispatch(TEXT("MarketP2P"), FString::Printf(TEXT("/marketplace/listings/%s/cancel"), *ListingId), TEXT("POST"), nullptr, true);
+}
+
+// --- Missions & Co-op ---
+void UVidaLocaMmoSubsystem::FetchMissionTemplates()
+{
+	Dispatch(TEXT("Missions"), TEXT("/missions/templates"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::FetchMyMissions()
+{
+	Dispatch(TEXT("Missions"), TEXT("/missions/my"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::StartMission(const FString& TemplateId)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("templateId"), TemplateId);
+	Dispatch(TEXT("Missions"), TEXT("/missions/start"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::AdvanceMission(const FString& MissionId)
+{
+	Dispatch(TEXT("Missions"), FString::Printf(TEXT("/missions/%s/advance"), *MissionId), TEXT("POST"), nullptr, true);
+}
+
+void UVidaLocaMmoSubsystem::ClaimMissionReward(const FString& MissionId)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("missionId"), MissionId);
+	Dispatch(TEXT("Missions"), TEXT("/missions/claim"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::CreateCoopSquad(const FString& TemplateId)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("templateId"), TemplateId);
+	Dispatch(TEXT("Missions"), TEXT("/missions/coop/create"), TEXT("POST"), Body, false);
+}
+
+void UVidaLocaMmoSubsystem::JoinCoopSquad(const FString& SquadCode)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("squadCode"), SquadCode);
+	Dispatch(TEXT("Missions"), TEXT("/missions/coop/join"), TEXT("POST"), Body, false);
+}
+
+// --- Heists ---
+void UVidaLocaMmoSubsystem::FetchHeists()
+{
+	Dispatch(TEXT("Heists"), TEXT("/heists"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::CreateHeistLobby(const FString& HeistId)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("heistId"), HeistId);
+	Dispatch(TEXT("Heists"), TEXT("/heists/create"), TEXT("POST"), Body, false);
+}
+
+void UVidaLocaMmoSubsystem::JoinHeistLobby(const FString& LobbyId, const FString& Role)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("role"), Role);
+	Dispatch(TEXT("Heists"), FString::Printf(TEXT("/heists/%s/join"), *LobbyId), TEXT("POST"), Body, false);
+}
+
+void UVidaLocaMmoSubsystem::ExecuteHeistLobby(const FString& LobbyId)
+{
+	Dispatch(TEXT("Heists"), FString::Printf(TEXT("/heists/%s/execute"), *LobbyId), TEXT("POST"), nullptr, true);
+}
+
+// --- Vehicles ---
+void UVidaLocaMmoSubsystem::FetchVehicleCatalog()
+{
+	Dispatch(TEXT("Vehicles"), TEXT("/vehicles/catalog"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::BuyVehicle(const FString& TemplateId, const FString& Currency)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("templateId"), TemplateId);
+	Body->SetStringField(TEXT("currency"), Currency);
+	Dispatch(TEXT("Vehicles"), TEXT("/vehicles/buy"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::SetPrimaryVehicle(const FString& VehicleId)
+{
+	Dispatch(TEXT("Vehicles"), FString::Printf(TEXT("/vehicles/%s/primary"), *VehicleId), TEXT("POST"), nullptr, true);
+}
+
+void UVidaLocaMmoSubsystem::RepairVehicle(const FString& VehicleId)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("vehicleId"), VehicleId);
+	Dispatch(TEXT("Vehicles"), TEXT("/vehicles/repair"), TEXT("POST"), Body, true);
+}
+
+// --- Properties ---
+void UVidaLocaMmoSubsystem::FetchPropertyCatalog()
+{
+	Dispatch(TEXT("Properties"), TEXT("/properties/catalog"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::BuyProperty(const FString& TemplateId, const FString& Currency)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("templateId"), TemplateId);
+	Body->SetStringField(TEXT("currency"), Currency);
+	Dispatch(TEXT("Properties"), TEXT("/properties/buy"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::CollectPropertyRent(const FString& PropertyId)
+{
+	Dispatch(TEXT("Properties"), FString::Printf(TEXT("/properties/%s/rent"), *PropertyId), TEXT("POST"), nullptr, true);
+}
+
+// --- Casino ---
+void UVidaLocaMmoSubsystem::FetchCasinoStatus()
+{
+	Dispatch(TEXT("Casino"), TEXT("/casino/status"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::PlayRoulette(double BetAmount, const FString& BetType, const FString& Choice)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetNumberField(TEXT("betAmount"), BetAmount);
+	Body->SetStringField(TEXT("betType"), BetType);
+	Body->SetStringField(TEXT("choice"), Choice);
+	Dispatch(TEXT("Casino"), TEXT("/casino/roulette"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::PlayDice(double BetAmount, int32 Target)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetNumberField(TEXT("betAmount"), BetAmount);
+	Body->SetNumberField(TEXT("target"), Target);
+	Dispatch(TEXT("Casino"), TEXT("/casino/dice"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::StartBlackjack(double BetAmount)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetNumberField(TEXT("betAmount"), BetAmount);
+	Dispatch(TEXT("Casino"), TEXT("/casino/blackjack/start"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::BlackjackAction(const FString& Action)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("action"), Action);
+	Dispatch(TEXT("Casino"), TEXT("/casino/blackjack/action"), TEXT("POST"), Body, true);
+}
+
+// --- Clans & Territories ---
+void UVidaLocaMmoSubsystem::FetchMyClan()
+{
+	Dispatch(TEXT("Clans"), TEXT("/clans/my"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::CreateClan(const FString& Name, const FString& Tag)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("name"), Name.TrimStartAndEnd());
+	Body->SetStringField(TEXT("tag"), Tag.TrimStartAndEnd().ToUpper());
+	Dispatch(TEXT("Clans"), TEXT("/clans/create"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::JoinClan(const FString& ClanId)
+{
+	Dispatch(TEXT("Clans"), FString::Printf(TEXT("/clans/join/%s"), *ClanId), TEXT("POST"), nullptr, true);
+}
+
+void UVidaLocaMmoSubsystem::DonateToClan(double Amount)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetNumberField(TEXT("amount"), Amount);
+	Dispatch(TEXT("Clans"), TEXT("/clans/donate"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::FetchClanTerritories()
+{
+	Dispatch(TEXT("Clans"), TEXT("/clans/territories"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::ClaimTerritory(const FString& TerritoryId)
+{
+	Dispatch(TEXT("Clans"), FString::Printf(TEXT("/clans/territories/%s/claim"), *TerritoryId), TEXT("POST"), nullptr, true);
+}
+
+void UVidaLocaMmoSubsystem::CollectTerritoryTax(const FString& TerritoryId)
+{
+	Dispatch(TEXT("Clans"), FString::Printf(TEXT("/clans/territories/%s/collect"), *TerritoryId), TEXT("POST"), nullptr, true);
+}
+
+// --- Factions & Police ---
+void UVidaLocaMmoSubsystem::FetchFactions()
+{
+	Dispatch(TEXT("Factions"), TEXT("/factions"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::JoinFaction(const FString& FactionCode)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("faction"), FactionCode);
+	Dispatch(TEXT("Factions"), TEXT("/factions/join"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::FetchWantedList()
+{
+	Dispatch(TEXT("Factions"), TEXT("/factions/wanted"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::InterceptSuspect(const FString& SuspectPlayerId)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("suspectPlayerId"), SuspectPlayerId);
+	Dispatch(TEXT("Factions"), TEXT("/factions/intercept"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::PayBail()
+{
+	Dispatch(TEXT("Factions"), TEXT("/factions/bail"), TEXT("POST"), nullptr, true);
+}

@@ -363,12 +363,16 @@ async function run() {
     // 3. Profile & District State
     const meRes = await apiRequest('/players/me', { token: tokenA });
     const streetRes = await apiRequest('/world/street', { token: tokenA });
-    if (!meRes.data?.id || !streetRes.data?.locationId) {
-      throw new Error('Profile or street state incomplete');
+    const streetLoc =
+      streetRes.data?.zone?.locationId || streetRes.data?.locationId;
+    if (!meRes.data?.id || !streetLoc) {
+      throw new Error(
+        `Profile or street state incomplete: me=${Boolean(meRes.data?.id)}, street=${JSON.stringify(streetRes.data).slice(0, 200)}`,
+      );
     }
     pass(
       'GET /api/players/me & /api/world/street',
-      `location=${streetRes.data.locationId}, euros=${meRes.data.euros}`,
+      `location=${streetLoc}, euros=${meRes.data.euros}`,
     );
 
     // 4. Dual Native WebSocket (/ws-native)

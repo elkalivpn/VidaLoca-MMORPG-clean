@@ -7,6 +7,7 @@
 
 class UVidaLocaHudWidget;
 class UVidaLocaLoginWidget;
+class UVidaLocaPhoneWidget;
 
 USTRUCT()
 struct FVidaLocaHudFeedLine
@@ -33,8 +34,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|UI")
 	TSubclassOf<UVidaLocaLoginWidget> LoginWidgetClass;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|UI")
+	TSubclassOf<UVidaLocaPhoneWidget> PhoneWidgetClass;
+
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|UI")
 	void ToggleLoginPanel();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|UI")
+	void TogglePhonePanel();
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|UI")
 	void ShowHitMarker();
@@ -55,12 +62,17 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UVidaLocaLoginWidget> ActiveLoginWidget;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UVidaLocaPhoneWidget> ActivePhoneWidget;
+
 	TArray<FVidaLocaHudFeedLine> FeedLines;
 	TArray<FVidaLocaChatEntry> RecentChat;
 	FString WorldEventBannerText;
 	double WorldEventBannerExpiresSec = 0.0;
 	double HitMarkerExpiresSec = 0.0;
 	bool bLoginPanelVisible = false;
+	bool bPhoneVisible = false;
 
 	void DrawTacticalOverlay();
+	void DrawSmartphoneOverlay(UFont* Font, const FVidaLocaPlayerProfile& Profile, float ScreenW, float ScreenH);
 };

@@ -38,7 +38,7 @@ export class ClientManifestController {
           {
             id: 'movidas',
             label: 'Callejón de Movidas',
-            actionId: 'movidas',
+            actionId: 'pelea_clandestina',
             x: -32,
             y: 0,
             z: 18,
@@ -47,7 +47,7 @@ export class ClientManifestController {
           {
             id: 'garaje',
             label: 'Garaje Clandestino',
-            actionId: 'garaje',
+            actionId: 'reparto',
             x: 36,
             y: 0,
             z: -22,
@@ -56,7 +56,7 @@ export class ClientManifestController {
           {
             id: 'piso_franco',
             label: 'Piso Franco',
-            actionId: 'piso_franco',
+            actionId: 'huir_calor',
             x: -28,
             y: 0,
             z: -34,
@@ -65,7 +65,7 @@ export class ClientManifestController {
           {
             id: 'comisaria',
             label: 'Perímetro Comisaría',
-            actionId: 'comisaria',
+            actionId: 'negocio_gris',
             x: 42,
             y: 0,
             z: 30,

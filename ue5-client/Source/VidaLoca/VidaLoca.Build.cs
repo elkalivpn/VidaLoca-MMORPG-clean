@@ -23,7 +23,9 @@ public class VidaLoca : ModuleRules
 			"Slate",
 			"SlateCore",
 			"ChaosVehicles",
-			"Niagara"
+			"Niagara",
+			"AIModule",
+			"NavigationSystem"
 		});
 	}
 }
