@@ -813,6 +813,12 @@ export default function HomePage() {
                 >
                   <span>⚡ Jugar Ya en 1 Clic (Invitado)</span>
                 </button>
+                <Link
+                  href="/download"
+                  className="inline-flex items-center gap-2 rounded-xl border border-rose-500/50 bg-rose-600/20 px-5 py-3 text-xs font-black uppercase tracking-wider text-rose-200 transition hover:bg-rose-600/35"
+                >
+                  <span>Cliente HD UE 5.5 · Google Play</span>
+                </Link>
                 <a
                   href="#escenas"
                   className="inline-flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-5 py-3 text-xs font-black uppercase tracking-wider text-amber-200 transition hover:bg-amber-500/25"
@@ -1840,6 +1846,12 @@ export default function HomePage() {
               para mayores de 18 años (+18).
             </p>
             <Link
+              href="/download"
+              className="text-rose-300 underline decoration-rose-500/50 underline-offset-2 transition hover:text-rose-200"
+            >
+              Cliente Nativo UE 5.5 · Android
+            </Link>
+            <Link
               href="/terms"
               className="text-zinc-400 underline decoration-zinc-700 underline-offset-2 transition hover:text-amber-300"
             >
@@ -1850,6 +1862,12 @@ export default function HomePage() {
               className="text-zinc-400 underline decoration-zinc-700 underline-offset-2 transition hover:text-amber-300"
             >
               Privacidad y RGPD
+            </Link>
+            <Link
+              href="/delete-account"
+              className="text-zinc-400 underline decoration-zinc-700 underline-offset-2 transition hover:text-rose-300"
+            >
+              Eliminar Cuenta (Google Play)
             </Link>
           </div>
           <a

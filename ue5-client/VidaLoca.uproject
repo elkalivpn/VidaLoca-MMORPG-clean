@@ -55,6 +55,7 @@
   ],
   "TargetPlatforms": [
     "Windows",
-    "Mac"
+    "Mac",
+    "Android"
   ]
 }

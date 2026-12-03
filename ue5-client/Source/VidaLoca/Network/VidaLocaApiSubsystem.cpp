@@ -72,6 +72,47 @@ void UVidaLocaApiSubsystem::FetchManifest()
 			}
 
 			Self->CachedManifest = Manifest;
+			const TSharedPtr<FJsonObject>* AndroidObj = nullptr;
+			if (Data->TryGetObjectField(TEXT("android"), AndroidObj) && AndroidObj && (*AndroidObj).IsValid())
+			{
+				(*AndroidObj)->TryGetStringField(TEXT("packageName"), Self->CachedManifest.AndroidPackageName);
+			}
+			const TSharedPtr<FJsonObject>* DownloadsObj = nullptr;
+			if (Data->TryGetObjectField(TEXT("downloads"), DownloadsObj) && DownloadsObj && (*DownloadsObj).IsValid())
+			{
+				(*DownloadsObj)->TryGetStringField(TEXT("portalUrl"), Self->CachedManifest.PortalDownloadUrl);
+			}
+			const TArray<TSharedPtr<FJsonValue>>* DistrictsArray = nullptr;
+			if (Data->TryGetArrayField(TEXT("flagshipDistricts"), DistrictsArray) && DistrictsArray)
+			{
+				for (const TSharedPtr<FJsonValue>& Val : *DistrictsArray)
+				{
+					const TSharedPtr<FJsonObject>* DObj = nullptr;
+					if (!Val.IsValid() || !Val->TryGetObject(DObj) || !DObj)
+					{
+						continue;
+					}
+					FVidaLocaFlagshipDistrict District;
+					(*DObj)->TryGetStringField(TEXT("zoneId"), District.ZoneId);
+					(*DObj)->TryGetStringField(TEXT("city"), District.City);
+					(*DObj)->TryGetStringField(TEXT("displayName"), District.DisplayName);
+					(*DObj)->TryGetStringField(TEXT("atmospherePreset"), District.AtmospherePreset);
+					(*DObj)->TryGetStringField(TEXT("mapPath"), District.MapPath);
+					const TArray<TSharedPtr<FJsonValue>>* PoiIds = nullptr;
+					if ((*DObj)->TryGetArrayField(TEXT("pois"), PoiIds) && PoiIds)
+					{
+						for (const TSharedPtr<FJsonValue>& PVal : *PoiIds)
+						{
+							FString PoiId;
+							if (PVal.IsValid() && PVal->TryGetString(PoiId))
+							{
+								District.Pois.Add(PoiId);
+							}
+						}
+					}
+					Self->CachedManifest.FlagshipDistricts.Add(MoveTemp(District));
+				}
+			}
 			Self->OnManifestLoaded.Broadcast(Self->CachedManifest);
 		});
 }
@@ -697,4 +738,34 @@ void UVidaLocaApiSubsystem::ParsePlayerJson(const TSharedPtr<FJsonObject>& Playe
 			OutProfile.Vehicles.Add(MoveTemp(Veh));
 		}
 	}
+}
+
+FString UVidaLocaApiSubsystem::ResolveMapPathForZone(const FString& ZoneId) const
+{
+	for (const FVidaLocaFlagshipDistrict& District : CachedManifest.FlagshipDistricts)
+	{
+		if (District.ZoneId == ZoneId && !District.MapPath.IsEmpty())
+		{
+			return District.MapPath;
+		}
+	}
+
+	if (ZoneId == TEXT("puerto_banus") || ZoneId == TEXT("marbella_centro"))
+	{
+		return TEXT("/Game/Maps/L_Marbella_PuertoBanus");
+	}
+	if (ZoneId == TEXT("barcelona_gotico") || ZoneId == TEXT("barcelona_ramblas"))
+	{
+		return TEXT("/Game/Maps/L_Barcelona_GoticoRamblas");
+	}
+	if (ZoneId == TEXT("ibiza_daltvila") || ZoneId == TEXT("valencia_artes") || ZoneId == TEXT("palma_paseo"))
+	{
+		return TEXT("/Game/Maps/L_Ibiza_MarinaBotafoch");
+	}
+	return TEXT("/Game/Maps/L_MadridCentro_GranVia");
+}
+
+bool UVidaLocaApiSubsystem::IsClientUpdateRequired(const FString& LocalVersion) const
+{
+	return !CachedManifest.LatestClientVersion.IsEmpty() && CachedManifest.LatestClientVersion != LocalVersion;
 }

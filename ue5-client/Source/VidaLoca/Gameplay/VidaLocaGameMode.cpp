@@ -5,6 +5,7 @@
 #include "Gameplay/VidaLocaCharacter.h"
 #include "Gameplay/VidaLocaPlayerController.h"
 #include "Gameplay/VidaLocaPoiActor.h"
+#include "Kismet/GameplayStatics.h"
 #include "Network/VidaLocaApiSubsystem.h"
 #include "Network/VidaLocaRealtimeSubsystem.h"
 #include "UI/VidaLocaHUD.h"
@@ -27,6 +28,7 @@ void AVidaLocaGameMode::BeginPlay()
 		{
 			Api->OnManifestLoaded.AddDynamic(this, &AVidaLocaGameMode::HandleManifestLoaded);
 			Api->OnAuthCompleted.AddDynamic(this, &AVidaLocaGameMode::HandleAuthCompleted);
+			Api->OnProfileUpdated.AddDynamic(this, &AVidaLocaGameMode::HandleProfileUpdated);
 			Api->OnApiActionResult.AddDynamic(this, &AVidaLocaGameMode::HandleApiActionResult);
 			Api->FetchManifest();
 		}
@@ -69,6 +71,42 @@ AVidaLocaHUD* AVidaLocaGameMode::ResolvePrimaryHud() const
 		}
 	}
 	return nullptr;
+}
+
+void AVidaLocaGameMode::TravelToDistrictMap(const FString& ZoneId)
+{
+	UGameInstance* GI = GetGameInstance();
+	UVidaLocaApiSubsystem* Api = GI ? GI->GetSubsystem<UVidaLocaApiSubsystem>() : nullptr;
+	if (!Api)
+	{
+		return;
+	}
+
+	const FString TargetMapPath = Api->ResolveMapPathForZone(ZoneId);
+	const FString CurrentLevel = UGameplayStatics::GetCurrentLevelName(this, true);
+	const FString TargetShortName = FPackageName::GetShortName(TargetMapPath);
+
+	if (CurrentLevel == TargetShortName)
+	{
+		return;
+	}
+
+	if (FPackageName::DoesPackageExist(TargetMapPath))
+	{
+		UGameplayStatics::OpenLevel(this, FName(*TargetShortName));
+	}
+	else if (AVidaLocaHUD* HUD = ResolvePrimaryHud())
+	{
+		HUD->PushNarrativeFeed(FString::Printf(TEXT("Distrito activo: %s (mapa %s listo tras build UE5)"), *ZoneId, *TargetShortName));
+	}
+}
+
+void AVidaLocaGameMode::HandleProfileUpdated(const FVidaLocaPlayerProfile& Profile)
+{
+	if (!Profile.LocationId.IsEmpty())
+	{
+		TravelToDistrictMap(Profile.LocationId);
+	}
 }
 
 void AVidaLocaGameMode::HandleManifestLoaded(const FVidaLocaClientManifest& Manifest)

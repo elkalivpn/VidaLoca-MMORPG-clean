@@ -33,6 +33,19 @@ describe('ClientManifestController', () => {
       'Sports Coupe',
       'Spanish Police Cruiser',
     ]);
+    expect(manifest.latestClientVersion).toBe('0.3.0-beta.1');
+    expect(manifest.platforms).toEqual(['Win64', 'Mac', 'Android']);
+    expect(manifest.android.packageName).toBe('com.nexusaiholding.vidaloca');
+    expect(manifest.android.targetSdk).toBe(35);
+    expect(manifest.downloads.accountDeletionUrl).toBe(
+      'https://vidaloca.nexusaiholding.com/delete-account',
+    );
+    expect(manifest.flagshipDistricts.map((d) => d.zoneId)).toEqual([
+      'madrid_centro',
+      'puerto_banus',
+      'barcelona_gotico',
+      'ibiza_daltvila',
+    ]);
     expect(manifest.supportedZonesCount).toBeGreaterThan(0);
   });
 

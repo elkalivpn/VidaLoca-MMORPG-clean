@@ -21,6 +21,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|Multiplayer")
 	TSubclassOf<AVidaLocaCharacter> RemotePlayerClass;
 
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|World")
+	void TravelToDistrictMap(const FString& ZoneId);
+
 private:
 	UPROPERTY()
 	TMap<FString, TObjectPtr<AVidaLocaCharacter>> RemoteProxies;
@@ -29,6 +32,9 @@ private:
 
 	UFUNCTION()
 	void HandleManifestLoaded(const FVidaLocaClientManifest& Manifest);
+
+	UFUNCTION()
+	void HandleProfileUpdated(const FVidaLocaPlayerProfile& Profile);
 
 	UFUNCTION()
 	void HandleAuthCompleted(bool bSuccess, const FString& ErrorMessage);

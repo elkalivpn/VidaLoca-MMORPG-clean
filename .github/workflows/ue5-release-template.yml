@@ -1,0 +1,62 @@
+name: UE5.5 Release Packaging (Self-Hosted Runner Template)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_platform:
+        description: 'Target platform (Win64, Mac, Android)'
+        required: true
+        default: 'Android'
+        type: choice
+        options:
+          - Android
+          - Win64
+          - Mac
+      version_tag:
+        description: 'Client release tag (e.g. v0.3.0-beta.1)'
+        required: true
+        default: 'v0.3.0-beta.1'
+
+jobs:
+  package-ue5:
+    name: Build & Archive UE 5.5 (${{ inputs.target_platform }})
+    # Requires a self-hosted runner with Unreal Engine 5.5 + Android SDK/NDK installed.
+    if: ${{ vars.UE5_SELF_HOSTED_ENABLED == 'true' }}
+    runs-on: [self-hosted, ue5-5]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package Android AAB (Google Play)
+        if: ${{ inputs.target_platform == 'Android' }}
+        env:
+          UE5_ROOT: ${{ vars.UE5_ROOT }}
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_PATH }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASS: ${{ secrets.ANDROID_STORE_PASS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          chmod +x scripts/package-ue5-android-aab.sh
+          ./scripts/package-ue5-android-aab.sh
+
+      - name: Package Desktop (Win64 / Mac)
+        if: ${{ inputs.target_platform != 'Android' }}
+        env:
+          UE5_ROOT: ${{ vars.UE5_ROOT }}
+        run: |
+          "${UE5_ROOT}/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
+            -project="${{ github.workspace }}/ue5-client/VidaLoca.uproject" \
+            -noP4 \
+            -platform=${{ inputs.target_platform }} \
+            -clientconfig=Shipping \
+            -cook -allmaps -build -stage -pak -package -archive \
+            -archivedirectory="${{ github.workspace }}/dist/${{ inputs.target_platform }}" \
+            -utf8output
+
+      - name: Upload Packaged Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vidaloca-ue5-${{ inputs.target_platform }}-${{ inputs.version_tag }}
+          path: dist/${{ inputs.target_platform }}*
+          retention-days: 14

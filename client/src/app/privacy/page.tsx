@@ -110,6 +110,12 @@ export default function PrivacyPage() {
               </span>
               <div className="flex flex-wrap gap-3">
                 <Link
+                  href="/delete-account"
+                  className="font-semibold text-rose-300 hover:underline"
+                >
+                  Eliminar cuenta y datos
+                </Link>
+                <Link
                   href="/terms"
                   className="font-semibold text-amber-300 hover:underline"
                 >

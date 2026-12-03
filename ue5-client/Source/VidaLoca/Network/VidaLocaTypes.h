@@ -298,6 +298,30 @@ struct FVidaLocaChatEntry
 };
 
 USTRUCT(BlueprintType)
+struct FVidaLocaFlagshipDistrict
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
+	FString ZoneId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
+	FString City;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
+	FString DisplayName;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
+	FString AtmospherePreset;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
+	FString MapPath;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
+	TArray<FString> Pois;
+};
+
+USTRUCT(BlueprintType)
 struct FVidaLocaClientManifest
 {
 	GENERATED_BODY()
@@ -324,5 +348,14 @@ struct FVidaLocaClientManifest
 	int32 FootprintMeters = 160;
 
 	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
+	FString AndroidPackageName = TEXT("com.nexusaiholding.vidaloca");
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
+	FString PortalDownloadUrl = TEXT("https://vidaloca.nexusaiholding.com/download");
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
 	TArray<FVidaLocaDistrictPoi> VerticalSlicePois;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Manifest")
+	TArray<FVidaLocaFlagshipDistrict> FlagshipDistricts;
 };

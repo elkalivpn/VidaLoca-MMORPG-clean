@@ -89,6 +89,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "VidaLoca|Loadout")
 	bool GetPrimaryVehicle(FVidaLocaVehicleLoadout& OutVehicle) const;
 
+	UFUNCTION(BlueprintPure, Category = "VidaLoca|World")
+	FString ResolveMapPathForZone(const FString& ZoneId) const;
+
+	UFUNCTION(BlueprintPure, Category = "VidaLoca|Manifest")
+	bool IsClientUpdateRequired(const FString& LocalVersion) const;
+
 	void SendAuthenticatedJsonRequest(
 		const FString& Endpoint,
 		const FString& Verb,

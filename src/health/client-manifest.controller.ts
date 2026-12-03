@@ -22,7 +22,7 @@ export class ClientManifestController {
     return {
       engine: 'Unreal Engine 5.5',
       minClientVersion: '0.1.0',
-      latestClientVersion: '0.1.0-alpha.1',
+      latestClientVersion: '0.3.0-beta.1',
       ageRating: '18+',
       apiBaseUrl: `${origin}/api`,
       wsNativeUrl: `${wsOrigin}/ws-native`,
@@ -75,7 +75,73 @@ export class ClientManifestController {
         starterWeapons: ['Glock 19 Táctica', 'Desert Eagle Baño Oro'],
         starterVehicles: ['Sports Coupe', 'Spanish Police Cruiser'],
       },
-      platforms: ['Win64', 'Mac'],
+      platforms: ['Win64', 'Mac', 'Android'],
+      android: {
+        packageName: 'com.nexusaiholding.vidaloca',
+        minSdk: 29,
+        targetSdk: 35,
+        abi: 'arm64-v8a',
+        graphicsApi: 'Vulkan',
+        format: 'AAB',
+        googlePlayUrl:
+          'https://play.google.com/store/apps/details?id=com.nexusaiholding.vidaloca',
+      },
+      downloads: {
+        portalUrl: 'https://vidaloca.nexusaiholding.com/download',
+        privacyPolicyUrl: 'https://vidaloca.nexusaiholding.com/privacy',
+        accountDeletionUrl:
+          'https://vidaloca.nexusaiholding.com/delete-account',
+        termsUrl: 'https://vidaloca.nexusaiholding.com/terms',
+      },
+      flagshipDistricts: [
+        {
+          zoneId: 'madrid_centro',
+          city: 'Madrid',
+          displayName: 'Gran Vía Nocturnal Rain',
+          atmospherePreset: 'nocturnal_rain',
+          mapPath: '/Game/Maps/L_MadridCentro_GranVia',
+          pois: ['pelea_clandestina', 'reparto', 'huir_calor', 'negocio_gris'],
+        },
+        {
+          zoneId: 'puerto_banus',
+          city: 'Marbella',
+          displayName: 'Puerto Banús Golden Dusk',
+          atmospherePreset: 'golden_dusk',
+          mapPath: '/Game/Maps/L_Marbella_PuertoBanus',
+          pois: [
+            'sala_privada_vip',
+            'negocio_gris',
+            'huir_calor',
+            'networking',
+          ],
+        },
+        {
+          zoneId: 'barcelona_gotico',
+          city: 'Barcelona',
+          displayName: 'Barrio Gótico & Las Ramblas',
+          atmospherePreset: 'midnight_haze',
+          mapPath: '/Game/Maps/L_Barcelona_GoticoRamblas',
+          pois: [
+            'carterista',
+            'pelea_clandestina',
+            'reparto',
+            'huir_calor',
+          ],
+        },
+        {
+          zoneId: 'ibiza_daltvila',
+          city: 'Ibiza',
+          displayName: 'Marina Botafoch & Dalt Vila',
+          atmospherePreset: 'balearic_neon',
+          mapPath: '/Game/Maps/L_Ibiza_MarinaBotafoch',
+          pois: [
+            'sala_privada_vip',
+            'contrabando_nocturno',
+            'negocio_gris',
+            'huir_calor',
+          ],
+        },
+      ],
       supportedZonesCount: ZONES.length,
       features: {
         lumenRequired: true,

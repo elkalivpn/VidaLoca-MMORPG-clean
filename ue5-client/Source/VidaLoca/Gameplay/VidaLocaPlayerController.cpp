@@ -13,6 +13,9 @@ void AVidaLocaPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 	ApplyDefaultMappingContext();
+#if PLATFORM_ANDROID
+	SetVirtualJoystickVisibility(true);
+#endif
 }
 
 void AVidaLocaPlayerController::OnPossess(APawn* InPawn)
