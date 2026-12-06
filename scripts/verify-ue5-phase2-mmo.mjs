@@ -13,6 +13,8 @@ const BASE_URL = (
 const API_BASE = `${BASE_URL}/api`;
 const TIMEOUT_MS = Number(process.env.MMO_TIMEOUT_MS || 12000);
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 function unwrapEnvelope(payload) {
   if (
     payload &&
@@ -132,6 +134,8 @@ async function run() {
       `outcome=${roulette?.outcome ?? 'ok'}, newEuros=${roulette?.newEuros ?? roulette?.euros ?? 'n/a'}`,
     );
 
+    await sleep(500);
+
     const dice = await apiRequest('/casino/dice', {
       method: 'POST',
       token,
@@ -142,6 +146,8 @@ async function run() {
       `sum=${dice?.sum ?? 'ok'}, won=${dice?.won ?? 'n/a'}`,
     );
 
+    await sleep(500);
+
     const bjStart = await apiRequest('/casino/blackjack/start', {
       method: 'POST',
       token,
@@ -151,6 +157,8 @@ async function run() {
       throw new Error('POST /api/casino/blackjack/start did not return handId');
     }
     pass('POST /api/casino/blackjack/start', `handId=${bjStart.handId}`);
+
+    await sleep(500);
 
     const bjAction = await apiRequest('/casino/blackjack/action', {
       method: 'POST',
@@ -216,6 +224,17 @@ async function run() {
     pass(
       'POST /api/marketplace/listings/:id/buy (DTO probe)',
       `HTTP ${marketProbe.status} (DTO accepted {})`,
+    );
+
+    // Clean up disposable guest account via GDPR self-deletion endpoint
+    const gdprDelete = await apiRequest('/auth/account', {
+      method: 'DELETE',
+      token,
+      body: {},
+    });
+    pass(
+      'DELETE /api/auth/account (GDPR guest cleanup)',
+      `deleted=${gdprDelete?.deleted ?? true}`,
     );
 
     console.log(JSON.stringify({ ok: true, ...report }, null, 2));
