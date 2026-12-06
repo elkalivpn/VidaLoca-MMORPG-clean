@@ -7,6 +7,7 @@
     "synth": "npx cdk synth --profile vidaloca",
     "diff": "npx cdk diff --profile vidaloca",
     "deploy:cdn": "npx cdk deploy VidaLocaAssetsCdnStack --profile vidaloca",
+    "deploy:bedrock": "npx cdk deploy VidaLocaBedrockMediaStack --profile vidaloca",
     "deploy:gpu": "npx cdk deploy VidaLocaUe5GpuWorkstationStack --profile vidaloca"
   },
   "devDependencies": {

@@ -11,7 +11,6 @@ export interface VidaLocaAssetsCdnStackProps extends cdk.StackProps {
 
 export class VidaLocaAssetsCdnStack extends cdk.Stack {
   public readonly assetsBucket: s3.Bucket;
-  public readonly bedrockMediaBucket: s3.Bucket;
   public readonly distribution: cloudfront.Distribution;
 
   constructor(scope: Construct, id: string, props: VidaLocaAssetsCdnStackProps) {
@@ -34,21 +33,6 @@ export class VidaLocaAssetsCdnStack extends cdk.Stack {
           ],
           allowedHeaders: ['*'],
           maxAge: 86400,
-        },
-      ],
-    });
-
-    this.bedrockMediaBucket = new s3.Bucket(this, 'BedrockMediaBucket', {
-      bucketName: `vidaloca-bedrock-media-${this.account}-us-east-1`,
-      encryption: s3.BucketEncryption.S3_MANAGED,
-      enforceSSL: true,
-      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
-      autoDeleteObjects: true,
-      lifecycleRules: [
-        {
-          id: 'ExpireRawBedrockRendersAfter30Days',
-          expiration: cdk.Duration.days(30),
         },
       ],
     });
@@ -145,8 +129,8 @@ export class VidaLocaAssetsCdnStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'AssetsCdnUrl', {
       value: `https://${this.distribution.distributionDomainName}`,
     });
-    new cdk.CfnOutput(this, 'BedrockMediaBucketName', {
-      value: this.bedrockMediaBucket.bucketName,
+    new cdk.CfnOutput(this, 'AssetsDistributionId', {
+      value: this.distribution.distributionId,
     });
   }
 }

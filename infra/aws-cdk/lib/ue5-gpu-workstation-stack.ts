@@ -7,7 +7,7 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import { Construct } from 'constructs';
 
 export interface VidaLocaUe5GpuWorkstationStackProps extends cdk.StackProps {
-  assetsBucket: s3.IBucket;
+  assetsBucketName: string;
 }
 
 export class VidaLocaUe5GpuWorkstationStack extends cdk.Stack {
@@ -19,6 +19,12 @@ export class VidaLocaUe5GpuWorkstationStack extends cdk.Stack {
     props: VidaLocaUe5GpuWorkstationStackProps,
   ) {
     super(scope, id, props);
+
+    const assetsBucket = s3.Bucket.fromBucketName(
+      this,
+      'AssetsBucket',
+      props.assetsBucketName,
+    );
 
     const vpc = new ec2.Vpc(this, 'Ue5GpuVpc', {
       maxAzs: 2,
@@ -47,7 +53,7 @@ export class VidaLocaUe5GpuWorkstationStack extends cdk.Stack {
         ),
       ],
     });
-    props.assetsBucket.grantReadWrite(role);
+    assetsBucket.grantReadWrite(role);
 
     const machineImage = ec2.MachineImage.latestWindows(
       ec2.WindowsVersion.WINDOWS_SERVER_2022_ENGLISH_FULL_BASE,
@@ -64,7 +70,7 @@ export class VidaLocaUe5GpuWorkstationStack extends cdk.Stack {
         {
           deviceName: '/dev/sda1',
           volume: ec2.BlockDeviceVolume.ebs(300, {
-            volumeType: ec2.EbsVolumeType.GP3,
+            volumeType: ec2.EbsDeviceVolumeType.GP3,
             encrypted: true,
             deleteOnTermination: false,
           }),

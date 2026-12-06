@@ -70,3 +70,4 @@ ue5-client/Build/Android/*
 !ue5-client/Build/Android/res/**
 ue5-client/Build/Android/SigningConfig.xml
 .vercel
+infra/aws-cdk/cdk.out/
