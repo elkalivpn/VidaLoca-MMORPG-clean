@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { VehicleClass3D } from '@/lib/appearance3d';
@@ -19,6 +20,12 @@ export type AvatarRig = {
   rightForearm: THREE.Group;
   crownMesh?: THREE.Group;
   mixer?: THREE.AnimationMixer;
+  actions?: {
+    idle?: THREE.AnimationAction;
+    walk?: THREE.AnimationAction;
+    run?: THREE.AnimationAction;
+    current?: THREE.AnimationAction;
+  };
   walkPhase: number;
   idlePhase: number;
 };
@@ -46,7 +53,11 @@ const ASSETS_CDN_BASE = (process.env.NEXT_PUBLIC_ASSETS_CDN_URL || '')
   .trim()
   .replace(/\/+$/, '');
 
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('/draco/');
+
 const gltfLoader = new GLTFLoader();
+gltfLoader.setDRACOLoader(dracoLoader);
 const glbCache = new Map<string, Promise<THREE.Group | null>>();
 
 function loadGlbTemplate(relativePath: string): Promise<THREE.Group | null> {
@@ -96,6 +107,8 @@ export function attachCdnHumanGlbIfConfigured(
   void loadGlbTemplate(fileMap[role]).then((tpl) => {
     if (!tpl || !rig.group.parent) return;
     const cloned = cloneSkeleton(tpl) as THREE.Group;
+    cloned.rotation.y = Math.PI;
+    cloned.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(cloned);
     const height = Math.max(0.1, box.max.y - box.min.y);
     const scale = 1.82 / height;
@@ -103,7 +116,11 @@ export function attachCdnHumanGlbIfConfigured(
     cloned.position.y = -box.min.y * scale;
 
     for (const child of [...rig.group.children]) {
-      if (child !== rig.crownMesh && !(child instanceof THREE.Sprite)) {
+      if (
+        child !== rig.crownMesh &&
+        !(child instanceof THREE.Sprite) &&
+        !child.userData.keepOnGlb
+      ) {
         child.visible = false;
       }
     }
@@ -111,8 +128,18 @@ export function attachCdnHumanGlbIfConfigured(
     const anims = tpl.userData.animations as THREE.AnimationClip[] | undefined;
     if (anims && anims.length > 0) {
       const mixer = new THREE.AnimationMixer(cloned);
-      mixer.clipAction(anims[0]).play();
+      const findClip = (needle: string) =>
+        anims.find((c) => c.name.toLowerCase().includes(needle));
+      const idleClip = findClip('idle') ?? anims[0];
+      const walkClip = findClip('walk') ?? findClip('run') ?? idleClip;
+      const runClip = findClip('run') ?? walkClip;
+
+      const idle = mixer.clipAction(idleClip);
+      const walk = mixer.clipAction(walkClip);
+      const run = mixer.clipAction(runClip);
+      idle.play();
       rig.mixer = mixer;
+      rig.actions = { idle, walk, run, current: idle };
     }
   });
 }
@@ -123,19 +150,43 @@ export function attachCdnHumanGlbIfConfigured(
 export function attachCdnVehicleGlbIfConfigured(
   rig: VehicleRig,
   vehicleClass: VehicleClass3D,
+  bodyColor?: number,
 ): void {
   if (!ASSETS_CDN_BASE) return;
   const slug = vehicleClass.toLowerCase();
   void loadGlbTemplate(`models/vehicles/${slug}.glb`).then((tpl) => {
     if (!tpl || !rig.group.parent) return;
     const cloned = tpl.clone(true);
+    cloned.rotation.y = Math.PI;
+    cloned.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(cloned);
     const len = Math.max(0.5, box.max.z - box.min.z);
     const targetLen =
-      vehicleClass === 'MOTO' ? 2.1 : vehicleClass === 'TRUCK' ? 5.4 : 4.35;
+      vehicleClass === 'MOTO' ? 2.1 : vehicleClass === 'TRUCK' ? 5.4 : 4.4;
     const scale = targetLen / len;
     cloned.scale.setScalar(scale);
     cloned.position.y = -box.min.y * scale;
+
+    if (typeof bodyColor === 'number') {
+      cloned.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.material) return;
+        const mats = Array.isArray(mesh.material)
+          ? mesh.material
+          : [mesh.material];
+        const nextMats = mats.map((mat) => {
+          const name = (mat.name || '').toLowerCase();
+          if (/body|paint|car_main|chassis_paint/.test(name)) {
+            const tinted = mat.clone() as THREE.MeshStandardMaterial;
+            if (tinted.color) tinted.color.setHex(bodyColor);
+            return tinted;
+          }
+          return mat;
+        });
+        mesh.material = Array.isArray(mesh.material) ? nextMats : nextMats[0];
+      });
+    }
+
     for (const child of [...rig.chassis.children]) {
       if (!(child instanceof THREE.PointLight)) {
         child.visible = false;
@@ -261,6 +312,7 @@ export function createRealisticHumanRig(
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.025;
+  ring.userData.keepOnGlb = true;
   group.add(ring);
 
   // Pelvis / Hips
@@ -568,11 +620,24 @@ export function animateRealisticHumanRig(
   isSprinting: boolean,
   dt: number,
 ): void {
-  if (rig.mixer) {
-    rig.mixer.update(dt);
-  }
   if (rig.crownMesh) {
     rig.crownMesh.rotation.y += dt * 2.2;
+  }
+  if (rig.mixer) {
+    if (rig.actions) {
+      const next = isMoving
+        ? isSprinting
+          ? rig.actions.run
+          : rig.actions.walk
+        : rig.actions.idle;
+      if (next && rig.actions.current && next !== rig.actions.current) {
+        next.reset().play();
+        rig.actions.current.crossFadeTo(next, 0.2, false);
+        rig.actions.current = next;
+      }
+    }
+    rig.mixer.update(dt);
+    return;
   }
   rig.idlePhase += dt * 2.1;
 
@@ -1219,9 +1284,7 @@ export function createRealisticVehicleRig(
     rearWheels.push(placeWheel(0.92, 0.34, -1.32, 0.34, 0.27));
   }
 
-  attachCdnVehicleGlbIfConfigured(rigPlaceholder(group, chassis, frontWheels, rearWheels, brakeMat, headlightGlow, rotors, vehicleClass), vehicleClass);
-
-  return {
+  const vehicleRig: VehicleRig = {
     group,
     chassis,
     frontWheels,
@@ -1231,28 +1294,10 @@ export function createRealisticVehicleRig(
     rotors,
     vehicleClass,
   };
-}
 
-function rigPlaceholder(
-  group: THREE.Group,
-  chassis: THREE.Group,
-  frontWheels: THREE.Object3D[],
-  rearWheels: THREE.Object3D[],
-  brakeMat: THREE.MeshStandardMaterial,
-  headlightGlow: THREE.PointLight,
-  rotors: Array<{ obj: THREE.Object3D; axis: 'x' | 'y' | 'z' }>,
-  vehicleClass: VehicleClass3D,
-): VehicleRig {
-  return {
-    group,
-    chassis,
-    frontWheels,
-    rearWheels,
-    brakeMat,
-    headlightGlow,
-    rotors,
-    vehicleClass,
-  };
+  attachCdnVehicleGlbIfConfigured(vehicleRig, vehicleClass, options?.bodyColor);
+
+  return vehicleRig;
 }
 
 export function createRealisticTrafficCar(
