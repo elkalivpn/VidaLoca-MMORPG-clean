@@ -33,6 +33,9 @@ export class PromptInjectionInterceptor implements NestInterceptor {
         ip?: string;
         url?: string;
       }>();
+      if (req?.url?.includes('/payments/paypal/webhook')) {
+        return next.handle();
+      }
       if (req?.body && typeof req.body === 'object') {
         this.scanAndSanitizeObject(
           req.body as Record<string, unknown>,

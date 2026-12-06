@@ -9,10 +9,13 @@ import CinematicBackdrop, {
   CINEMATIC_SCENES,
 } from '@/components/CinematicBackdrop';
 import VipShowcaseSection from '@/components/VipShowcaseSection';
+import PayPalStoreSection, {
+  PENDING_PAYPAL_PRODUCT_KEY,
+} from '@/components/PayPalStoreSection';
 import AgeGateModal from '@/components/AgeGateModal';
 import SceneGallerySection from '@/components/SceneGallerySection';
 
-import type { Player, User } from '@/types/game';
+import type { PayPalStoreProduct, Player, User } from '@/types/game';
 
 type AuthResult = {
   accessToken: string;
@@ -406,6 +409,7 @@ const ADULT_EXPERIENCE_PILLARS = [
 const NAV_LINKS = [
   { href: '#escenas', label: 'Escenas', highlight: false },
   { href: '#club-vip', label: '👑 Club VIP', highlight: true },
+  { href: '#tienda', label: '💳 Tienda', highlight: true },
   { href: '#descargas', label: 'App PWA', highlight: false },
   { href: '#ciudades', label: 'Ciudades', highlight: false },
   { href: '#flota', label: 'Flota & Drift', highlight: false },
@@ -414,7 +418,7 @@ const NAV_LINKS = [
 
 export default function HomePage() {
   const router = useRouter();
-  const { setAuth } = useAuth();
+  const { token, player, setAuth, refreshPlayer } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
@@ -423,6 +427,7 @@ export default function HomePage() {
   const [referralCode, setReferralCode] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState('');
+  const [pendingProductNotice, setPendingProductNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const [sceneIndex, setSceneIndex] = useState(0);
   const [selectedCityId, setSelectedCityId] = useState<string>('madrid');
@@ -460,6 +465,25 @@ export default function HomePage() {
       );
     };
   }, []);
+
+  useEffect(() => {
+    if (token && !player) {
+      void refreshPlayer();
+    }
+  }, [token, player, refreshPlayer]);
+
+  function getPostAuthDestination(): string {
+    if (typeof window !== 'undefined') {
+      const pendingProductId = sessionStorage.getItem(
+        PENDING_PAYPAL_PRODUCT_KEY,
+      );
+      if (pendingProductId) {
+        sessionStorage.removeItem(PENDING_PAYPAL_PRODUCT_KEY);
+        return `/play?tab=mercado&subtab=paypal&product=${encodeURIComponent(pendingProductId)}`;
+      }
+    }
+    return '/play';
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -507,8 +531,13 @@ export default function HomePage() {
               isGuest: data.user.isGuest,
             }
           : null;
-      setAuth(data.accessToken, player, data.refreshToken ?? null, resolvedUser);
-      router.push('/play');
+      setAuth(
+        data.accessToken,
+        player,
+        data.refreshToken ?? null,
+        resolvedUser,
+      );
+      router.push(getPostAuthDestination());
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error de autenticación');
     } finally {
@@ -536,8 +565,13 @@ export default function HomePage() {
               isGuest: data.user.isGuest ?? true,
             }
           : null;
-      setAuth(data.accessToken, player, data.refreshToken ?? null, resolvedUser);
-      router.push('/play');
+      setAuth(
+        data.accessToken,
+        player,
+        data.refreshToken ?? null,
+        resolvedUser,
+      );
+      router.push(getPostAuthDestination());
     } catch (err: unknown) {
       setError(
         err instanceof Error ? err.message : 'Error al entrar como invitado',
@@ -616,6 +650,13 @@ export default function HomePage() {
         'Usa la opción "Instalar / Añadir a inicio" en el menú de tu navegador.',
       );
     }
+  }
+
+  function handleLandingPayPalAuthRequired(product: PayPalStoreProduct) {
+    setPendingProductNotice(
+      `Inicia sesión o crea tu cuenta para comprar ${product.name} (${product.amountEur.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €) con PayPal.`,
+    );
+    focusPortal('login');
   }
 
   const passwordValid =
@@ -961,6 +1002,12 @@ export default function HomePage() {
                   +18 · 3D
                 </button>
               </div>
+
+              {pendingProductNotice && (
+                <div className="mt-4 rounded-xl border border-sky-500/40 bg-sky-950/30 px-3.5 py-2.5 text-xs text-sky-200">
+                  {pendingProductNotice}
+                </div>
+              )}
 
               <div className="mt-5 grid grid-cols-2 gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/80 p-1 text-xs font-semibold">
                 <button
@@ -1316,6 +1363,11 @@ export default function HomePage() {
             void playAsGuest();
           }}
           onJoinClub={() => focusPortal('register')}
+        />
+
+        <PayPalStoreSection
+          mode="landing"
+          onRequireAuth={handleLandingPayPalAuthRequired}
         />
 
         {/* SECTION 0: PORTAL OFICIAL WEB 3D & APP PWA */}

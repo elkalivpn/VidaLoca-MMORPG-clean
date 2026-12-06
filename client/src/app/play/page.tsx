@@ -46,7 +46,9 @@ export default function PlayPage() {
   const router = useRouter();
   const { token, player, loading, error, refreshPlayer, logout } = useAuth();
   const [tab, setTab] = useState<Tab>('calle');
-  const [marketSubtab, setMarketSubtab] = useState<'p2p' | 'vip'>('p2p');
+  const [marketSubtab, setMarketSubtab] = useState<'p2p' | 'vip' | 'paypal'>(
+    'p2p',
+  );
   const [marketSubtabNonce, setMarketSubtabNonce] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
@@ -128,6 +130,15 @@ export default function PlayPage() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setShowTutorial(localStorage.getItem(TUTORIAL_KEY) !== '1');
+      const params = new URLSearchParams(window.location.search);
+      const paypalStatus = params.get('paypal_status');
+      const queryTab = params.get('tab');
+      const querySubtab = params.get('subtab');
+      if (paypalStatus || queryTab === 'mercado' || querySubtab === 'paypal') {
+        setTab('mercado');
+        setMarketSubtab(querySubtab === 'vip' ? 'vip' : 'paypal');
+        setMarketSubtabNonce((n) => n + 1);
+      }
     }
   }, []);
 

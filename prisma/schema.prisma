@@ -111,6 +111,7 @@ model Player {
   gameSessions            GameSession[]
   marketListings          MarketListing[] @relation("SellerListings")
   marketPurchases         MarketListing[] @relation("BuyerListings")
+  paymentOrders           PaymentOrder[]
   
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt
@@ -739,6 +740,55 @@ model MarketListing {
   @@index([sellerId, status])
   @@index([templateId])
   @@map("market_listings")
+  @@schema("public")
+}
+
+// ============================================
+// PAGOS REALES (PayPal Orders v2)
+// ============================================
+
+enum PaymentProvider {
+  PAYPAL
+
+  @@schema("public")
+}
+
+enum PaymentOrderStatus {
+  CREATED
+  COMPLETED
+  FAILED
+  CANCELLED
+  REFUNDED
+
+  @@schema("public")
+}
+
+model PaymentOrder {
+  id                 String             @id @default(uuid())
+  playerId           String
+  player             Player             @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  provider           PaymentProvider    @default(PAYPAL)
+  environment        String             @default("SANDBOX")
+  externalOrderId    String             @unique
+  externalCaptureId  String?            @unique
+  productId          String
+  productCategory    String
+  productName        String
+  amountEur          Decimal            @db.Decimal(10, 2)
+  currencyCode       String             @default("EUR")
+  vidaCoinsGranted   Int                @default(0)
+  vipDaysGranted     Int                @default(0)
+  battlePassSeasonId String?
+  status             PaymentOrderStatus @default(CREATED)
+  payerEmail         String?
+  rawMetadata        Json?
+  completedAt        DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([playerId, createdAt])
+  @@index([status, createdAt])
+  @@map("payment_orders")
   @@schema("public")
 }
 

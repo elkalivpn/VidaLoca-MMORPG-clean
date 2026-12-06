@@ -781,3 +781,67 @@ export interface StreetCombatResponse {
     reputation: number;
   };
 }
+
+export type PayPalProductCategory = 'VIDACOINS' | 'VIP_PASS' | 'BATTLE_PASS';
+
+export interface PayPalStoreProduct {
+  id: string;
+  category: PayPalProductCategory;
+  name: string;
+  subtitle: string;
+  description: string;
+  amountEur: number;
+  currencyCode: 'EUR';
+  vidaCoinsGranted: number;
+  vipDaysGranted: number;
+  unlocksBattlePassPremium: boolean;
+  badge?: string;
+  highlight?: boolean;
+}
+
+export interface PayPalCatalogResponse {
+  configured: boolean;
+  environment: 'SANDBOX' | 'PRODUCTION';
+  currency: 'EUR';
+  products: PayPalStoreProduct[];
+}
+
+export interface PayPalCreateOrderResponse {
+  orderId: string;
+  localOrderId: string;
+  approvalUrl: string;
+  environment: 'SANDBOX' | 'PRODUCTION';
+  product: PayPalStoreProduct;
+}
+
+export interface PayPalCaptureOrderResponse {
+  alreadyCompleted: boolean;
+  orderId: string;
+  status: string;
+  productId: string;
+  productName: string;
+  amountEur: number;
+  rewardDetail: string;
+  player?: {
+    vidaCoins: number;
+    isVip: boolean;
+    vipExpiresAt: string | null;
+  } | null;
+}
+
+export interface PaymentOrderSummary {
+  id: string;
+  provider: 'PAYPAL';
+  environment: string;
+  externalOrderId: string;
+  productId: string;
+  productCategory: string;
+  productName: string;
+  amountEur: number;
+  currencyCode: string;
+  vidaCoinsGranted: number;
+  vipDaysGranted: number;
+  status: 'CREATED' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'REFUNDED';
+  completedAt: string | null;
+  createdAt: string;
+}

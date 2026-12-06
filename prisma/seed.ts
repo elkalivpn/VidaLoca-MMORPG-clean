@@ -157,6 +157,54 @@ async function ensureSchemaUpToDate() {
       ALTER TABLE "market_listings" ADD CONSTRAINT "market_listings_templateId_fkey" FOREIGN KEY ("templateId") REFERENCES "item_templates"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
     EXCEPTION WHEN duplicate_object THEN NULL; END $$;
   `);
+
+  await pool.query(`
+    DO $$ BEGIN
+      CREATE TYPE "PaymentProvider" AS ENUM ('PAYPAL');
+    EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+    DO $$ BEGIN
+      CREATE TYPE "PaymentOrderStatus" AS ENUM ('CREATED', 'COMPLETED', 'FAILED', 'CANCELLED', 'REFUNDED');
+    EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS "payment_orders" (
+      "id" TEXT NOT NULL,
+      "playerId" TEXT NOT NULL,
+      "provider" "PaymentProvider" NOT NULL DEFAULT 'PAYPAL',
+      "environment" TEXT NOT NULL DEFAULT 'SANDBOX',
+      "externalOrderId" TEXT NOT NULL,
+      "externalCaptureId" TEXT,
+      "productId" TEXT NOT NULL,
+      "productCategory" TEXT NOT NULL,
+      "productName" TEXT NOT NULL,
+      "amountEur" NUMERIC(10, 2) NOT NULL,
+      "currencyCode" TEXT NOT NULL DEFAULT 'EUR',
+      "vidaCoinsGranted" INTEGER NOT NULL DEFAULT 0,
+      "vipDaysGranted" INTEGER NOT NULL DEFAULT 0,
+      "battlePassSeasonId" TEXT,
+      "status" "PaymentOrderStatus" NOT NULL DEFAULT 'CREATED',
+      "payerEmail" TEXT,
+      "rawMetadata" JSONB,
+      "completedAt" TIMESTAMP(3),
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "payment_orders_pkey" PRIMARY KEY ("id")
+    );
+  `);
+
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS "payment_orders_externalOrderId_key" ON "payment_orders"("externalOrderId");
+    CREATE UNIQUE INDEX IF NOT EXISTS "payment_orders_externalCaptureId_key" ON "payment_orders"("externalCaptureId");
+    CREATE INDEX IF NOT EXISTS "payment_orders_playerId_createdAt_idx" ON "payment_orders"("playerId", "createdAt");
+    CREATE INDEX IF NOT EXISTS "payment_orders_status_createdAt_idx" ON "payment_orders"("status", "createdAt");
+  `);
+
+  await pool.query(`
+    DO $$ BEGIN
+      ALTER TABLE "payment_orders" ADD CONSTRAINT "payment_orders_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "players"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+    EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  `);
 }
 
 async function main() {

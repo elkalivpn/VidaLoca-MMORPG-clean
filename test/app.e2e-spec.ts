@@ -70,4 +70,35 @@ describe('API (e2e)', () => {
       .send({ unknownField: 'invalid' })
       .expect(400);
   });
+
+  it('GET /api/payments/catalog returns public store products', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/payments/catalog')
+      .expect(200);
+
+    expect(res.body).toMatchObject({
+      currency: 'EUR',
+      environment: 'SANDBOX',
+    });
+    expect(Array.isArray(res.body.products)).toBe(true);
+    expect(res.body.products).toHaveLength(8);
+  });
+
+  it('POST /api/payments/paypal/create-order requires JWT authentication', async () => {
+    await request(app.getHttpServer())
+      .post('/api/payments/paypal/create-order')
+      .send({ productId: 'vc_150' })
+      .expect(401);
+  });
+
+  it('POST /api/payments/paypal/webhook accepts PayPal payload and fails closed without webhook ID', async () => {
+    await request(app.getHttpServer())
+      .post('/api/payments/paypal/webhook')
+      .send({
+        id: 'WH-123',
+        event_type: 'PAYMENT.CAPTURE.COMPLETED',
+        resource: { id: 'CAP-1' },
+      })
+      .expect(503);
+  });
 });

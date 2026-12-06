@@ -27,6 +27,7 @@ import { MarketplaceModule } from './marketplace/marketplace.module';
 import { AdminModule } from './admin/admin.module';
 import { validateEnvironment } from './common/config/env.validation';
 import { CasinoModule } from './casino/casino.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   imports: [
@@ -64,6 +65,7 @@ import { CasinoModule } from './casino/casino.module';
     MarketplaceModule,
     AdminModule,
     CasinoModule,
+    PaymentsModule,
   ],
   providers: [
     {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/store/auth';
 import { playCoinSfx } from '@/lib/sfx';
+import PayPalStoreSection from '@/components/PayPalStoreSection';
 import type { InventoryItem, MarketListing, VipShopOffer } from '@/types/game';
 
 const RARITY_STYLES: Record<string, string> = {
@@ -27,11 +28,11 @@ export default function MarketplacePanel({
   initialSubtab = 'p2p',
   subtabNonce = 0,
 }: {
-  initialSubtab?: 'p2p' | 'vip';
+  initialSubtab?: 'p2p' | 'vip' | 'paypal';
   subtabNonce?: number;
 }) {
   const { token, player, refreshPlayer } = useAuth();
-  const [subtab, setSubtab] = useState<'p2p' | 'vip'>(initialSubtab);
+  const [subtab, setSubtab] = useState<'p2p' | 'vip' | 'paypal'>(initialSubtab);
   const [vipFilter, setVipFilter] = useState<'ALL' | VipShopOffer['category']>(
     'ALL',
   );
@@ -224,6 +225,17 @@ export default function MarketplacePanel({
           >
             👑 Club VIP &amp; Tienda VC ({vipOffers.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setSubtab('paypal')}
+            className={`rounded-md px-3 py-1 font-semibold transition ${
+              subtab === 'paypal'
+                ? 'bg-sky-500 text-zinc-950'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            💳 Recargar / PayPal
+          </button>
         </div>
       </div>
 
@@ -233,7 +245,15 @@ export default function MarketplacePanel({
         </p>
       )}
 
-      {subtab === 'p2p' ? (
+      {subtab === 'paypal' ? (
+        <PayPalStoreSection
+          mode="ingame"
+          onPurchaseComplete={() => {
+            void load();
+            void refreshPlayer();
+          }}
+        />
+      ) : subtab === 'p2p' ? (
         <div className="space-y-5">
           {/* Publicar ítem */}
           <form
@@ -412,13 +432,22 @@ export default function MarketplacePanel({
                 </span>
                 <p className="text-zinc-400 mt-0.5">
                   Consigue VidaCoins jugando (retos diarios, rachas, misiones y
-                  logros) y desbloquea contenido exclusivo sin PayPal ni
-                  ventajas pay-to-win en combate.
+                  logros) o recargando al instante con PayPal, sin ventajas
+                  pay-to-win en combate.
                 </p>
               </div>
-              <span className="rounded-lg border border-amber-400/40 bg-zinc-900 px-3 py-1.5 text-sm font-black text-amber-300">
-                Saldo: {player?.vidaCoins ?? 0} VC
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-lg border border-amber-400/40 bg-zinc-900 px-3 py-1.5 text-sm font-black text-amber-300">
+                  Saldo: {player?.vidaCoins ?? 0} VC
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSubtab('paypal')}
+                  className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-black text-zinc-950 transition hover:bg-sky-400"
+                >
+                  💳 Recargar VC / PayPal
+                </button>
+              </div>
             </div>
             <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3 text-[11px] text-amber-100/90">
               <div className="rounded bg-zinc-900/70 px-2.5 py-1.5 border border-amber-500/20">

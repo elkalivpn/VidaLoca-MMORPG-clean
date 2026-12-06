@@ -24,6 +24,8 @@ DO $$ BEGIN CREATE TYPE "TransactionType" AS ENUM ('EARN', 'SPEND', 'PURCHASE', 
 DO $$ BEGIN CREATE TYPE "Currency" AS ENUM ('EUR', 'VIDACOIN'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN CREATE TYPE "SkillCategory" AS ENUM ('COMBAT', 'DRIVING', 'STEALTH', 'BUSINESS', 'SOCIAL'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN CREATE TYPE "MarketListingStatus" AS ENUM ('ACTIVE', 'SOLD', 'CANCELLED'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE TYPE "PaymentProvider" AS ENUM ('PAYPAL'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE TYPE "PaymentOrderStatus" AS ENUM ('CREATED', 'COMPLETED', 'FAILED', 'CANCELLED', 'REFUNDED'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN CREATE TYPE "vidaloca_vault"."VaultRecordType" AS ENUM ('PAYMENT_CARD', 'IDENTITY_KYC', 'RECOVERY_SECRET'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 ALTER TYPE "ItemType" ADD VALUE IF NOT EXISTS 'CLOTHING';
@@ -457,6 +459,31 @@ CREATE TABLE IF NOT EXISTS "market_listings" (
     CONSTRAINT "market_listings_pkey" PRIMARY KEY ("id")
 );
 
+CREATE TABLE IF NOT EXISTS "payment_orders" (
+    "id" TEXT NOT NULL,
+    "playerId" TEXT NOT NULL,
+    "provider" "PaymentProvider" NOT NULL DEFAULT 'PAYPAL',
+    "environment" TEXT NOT NULL DEFAULT 'SANDBOX',
+    "externalOrderId" TEXT NOT NULL,
+    "externalCaptureId" TEXT,
+    "productId" TEXT NOT NULL,
+    "productCategory" TEXT NOT NULL,
+    "productName" TEXT NOT NULL,
+    "amountEur" NUMERIC(10, 2) NOT NULL,
+    "currencyCode" TEXT NOT NULL DEFAULT 'EUR',
+    "vidaCoinsGranted" INTEGER NOT NULL DEFAULT 0,
+    "vipDaysGranted" INTEGER NOT NULL DEFAULT 0,
+    "battlePassSeasonId" TEXT,
+    "status" "PaymentOrderStatus" NOT NULL DEFAULT 'CREATED',
+    "payerEmail" TEXT,
+    "rawMetadata" JSONB,
+    "completedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "payment_orders_pkey" PRIMARY KEY ("id")
+);
+
 -- ----------------------------------------------------------------------------
 -- 3. COLUMNAS NUEVAS PARA TABLAS PRE-EXISTENTES (ACTUALIZACIÓN SIN PÉRDIDA DE DATOS)
 -- ----------------------------------------------------------------------------
@@ -542,6 +569,10 @@ CREATE INDEX IF NOT EXISTS "territories_controllerId_idx" ON "territories"("cont
 CREATE INDEX IF NOT EXISTS "market_listings_status_createdAt_idx" ON "market_listings"("status", "createdAt");
 CREATE INDEX IF NOT EXISTS "market_listings_sellerId_status_idx" ON "market_listings"("sellerId", "status");
 CREATE INDEX IF NOT EXISTS "market_listings_templateId_idx" ON "market_listings"("templateId");
+CREATE UNIQUE INDEX IF NOT EXISTS "payment_orders_externalOrderId_key" ON "payment_orders"("externalOrderId");
+CREATE UNIQUE INDEX IF NOT EXISTS "payment_orders_externalCaptureId_key" ON "payment_orders"("externalCaptureId");
+CREATE INDEX IF NOT EXISTS "payment_orders_playerId_createdAt_idx" ON "payment_orders"("playerId", "createdAt");
+CREATE INDEX IF NOT EXISTS "payment_orders_status_createdAt_idx" ON "payment_orders"("status", "createdAt");
 CREATE UNIQUE INDEX IF NOT EXISTS "player_vehicles_licensePlate_key" ON "player_vehicles"("licensePlate");
 CREATE UNIQUE INDEX IF NOT EXISTS "clans_name_key" ON "clans"("name");
 CREATE UNIQUE INDEX IF NOT EXISTS "clans_tag_key" ON "clans"("tag");
@@ -595,4 +626,5 @@ DO $$ BEGIN ALTER TABLE "game_sessions" ADD CONSTRAINT "game_sessions_playerId_f
 DO $$ BEGIN ALTER TABLE "market_listings" ADD CONSTRAINT "market_listings_sellerId_fkey" FOREIGN KEY ("sellerId") REFERENCES "players"("id") ON DELETE CASCADE ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE "market_listings" ADD CONSTRAINT "market_listings_buyerId_fkey" FOREIGN KEY ("buyerId") REFERENCES "players"("id") ON DELETE SET NULL ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE "market_listings" ADD CONSTRAINT "market_listings_templateId_fkey" FOREIGN KEY ("templateId") REFERENCES "item_templates"("id") ON DELETE RESTRICT ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE "payment_orders" ADD CONSTRAINT "payment_orders_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "players"("id") ON DELETE CASCADE ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE "vidaloca_vault"."vault_access_logs" ADD CONSTRAINT "vault_access_logs_vaultRecordId_fkey" FOREIGN KEY ("vaultRecordId") REFERENCES "vidaloca_vault"."vault_records"("id") ON DELETE SET NULL ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$;

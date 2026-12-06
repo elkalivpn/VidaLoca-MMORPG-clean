@@ -129,6 +129,7 @@ async function bootstrap() {
       .addTag('achievements')
       .addTag('battle-pass')
       .addTag('clans')
+      .addTag('payments')
       .addTag('realtime')
       .build();
 

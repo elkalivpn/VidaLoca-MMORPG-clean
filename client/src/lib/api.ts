@@ -28,6 +28,10 @@ import type {
   CasinoDiceResponse,
   CasinoBlackjackResponse,
   StreetCombatResponse,
+  PayPalCatalogResponse,
+  PayPalCreateOrderResponse,
+  PayPalCaptureOrderResponse,
+  PaymentOrderSummary,
 } from '@/types/game';
 
 const RAW_API_BASE = (process.env.NEXT_PUBLIC_API_URL || '')
@@ -627,5 +631,23 @@ export const api = {
     request<CasinoBlackjackResponse>('/casino/blackjack/action', {
       method: 'POST',
       body: JSON.stringify(data),
+    }),
+
+  // Payments (PayPal Orders v2)
+  paymentsCatalog: () => request<PayPalCatalogResponse>('/payments/catalog'),
+  myPaymentOrders: () => request<PaymentOrderSummary[]>('/payments/orders'),
+  createPayPalOrder: (data: {
+    productId: string;
+    returnPath?: '/' | '/play';
+    source?: 'landing' | 'ingame' | 'battlepass';
+  }) =>
+    request<PayPalCreateOrderResponse>('/payments/paypal/create-order', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  capturePayPalOrder: (orderId: string) =>
+    request<PayPalCaptureOrderResponse>('/payments/paypal/capture-order', {
+      method: 'POST',
+      body: JSON.stringify({ orderId }),
     }),
 };

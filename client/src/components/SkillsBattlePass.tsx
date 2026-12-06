@@ -139,6 +139,26 @@ export default function SkillsBattlePass() {
     }
   }
 
+  async function buyBpPremiumPayPal() {
+    setBusy('bp-paypal');
+    setMsg('');
+    try {
+      const order = await api.createPayPalOrder({
+        productId: 'battle_pass_premium',
+        returnPath: '/play',
+        source: 'battlepass',
+      });
+      window.location.assign(order.approvalUrl);
+    } catch (e: unknown) {
+      setMsg(
+        e instanceof Error
+          ? e.message
+          : 'Error iniciando el pago del Battle Pass con PayPal',
+      );
+      setBusy(null);
+    }
+  }
+
   async function checkAchievements() {
     setBusy('ach-check');
     setMsg('');
@@ -178,18 +198,32 @@ export default function SkillsBattlePass() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-amber-400">Battle Pass</h2>
           {bp && !effectivePremium && (
-            <button
-              type="button"
-              disabled={busy === 'bp-premium'}
-              onClick={() => {
-                void unlockBpPremium();
-              }}
-              className="rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-1.5 text-xs font-bold text-zinc-950 shadow hover:from-amber-300 hover:to-amber-400 disabled:opacity-50"
-            >
-              {busy === 'bp-premium'
-                ? 'Activando…'
-                : `👑 Desbloquear Pase Premium (${premiumPrice} VC)`}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() => {
+                  void unlockBpPremium();
+                }}
+                className="rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-1.5 text-xs font-bold text-zinc-950 shadow hover:from-amber-300 hover:to-amber-400 disabled:opacity-50"
+              >
+                {busy === 'bp-premium'
+                  ? 'Activando…'
+                  : `👑 Desbloquear Pase Premium (${premiumPrice} VC)`}
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() => {
+                  void buyBpPremiumPayPal();
+                }}
+                className="rounded-lg bg-gradient-to-r from-[#0070ba] to-[#003087] px-3 py-1.5 text-xs font-bold text-white shadow hover:brightness-110 disabled:opacity-50"
+              >
+                {busy === 'bp-paypal'
+                  ? 'Redirigiendo a PayPal…'
+                  : '💳 Pagar con PayPal (4,99 €)'}
+              </button>
+            </div>
           )}
         </div>
         {bp ? (
