@@ -1,6 +1,7 @@
 #include "VidaLocaVehiclePawn.h"
 #include "Camera/CameraComponent.h"
 #include "ChaosVehicleMovementComponent.h"
+#include "Engine/GameInstance.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Gameplay/VidaLocaCharacter.h"

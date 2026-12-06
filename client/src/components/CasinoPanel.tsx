@@ -28,10 +28,30 @@ const RED_NUMBERS = new Set([
   1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36,
 ]);
 
+// Standard European single-zero 37-pocket wheel order (clockwise from 0)
+const EUROPEAN_WHEEL_NUMBERS = [
+  0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24,
+  16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26,
+] as const;
+
+const SLICE_DEG = 360 / EUROPEAN_WHEEL_NUMBERS.length;
+
 function getNumberColor(num: number): 'RED' | 'BLACK' | 'GREEN' {
   if (num === 0) return 'GREEN';
   return RED_NUMBERS.has(num) ? 'RED' : 'BLACK';
 }
+
+const EUROPEAN_WHEEL_GRADIENT = (() => {
+  const stops = EUROPEAN_WHEEL_NUMBERS.map((num, idx) => {
+    const col = getNumberColor(num);
+    const hex =
+      col === 'GREEN' ? '#16a34a' : col === 'RED' ? '#b91c1c' : '#18181b';
+    const start = (idx * SLICE_DEG).toFixed(3);
+    const end = ((idx + 1) * SLICE_DEG).toFixed(3);
+    return `${hex} ${start}deg ${end}deg`;
+  });
+  return `conic-gradient(from -${(SLICE_DEG / 2).toFixed(3)}deg, ${stops.join(', ')})`;
+})();
 
 function PlayingCard({ card }: { card: CasinoCard }) {
   const isRed = card.suit === '♥' || card.suit === '♦';
@@ -131,6 +151,27 @@ export default function CasinoPanel() {
     void loadStatus();
   }, [loadStatus]);
 
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .casinoBlackjackActive()
+      .then((hand) => {
+        if (cancelled || !hand || !hand.handId || hand.status !== 'PLAYING') {
+          return;
+        }
+        setBlackjackHand(hand);
+        if (hand.currency) {
+          setCurrency(hand.currency);
+        }
+      })
+      .catch(() => {
+        // Ignore if no active hand or endpoint unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const isVip = Boolean(status?.player?.isVip ?? authPlayer?.isVip);
   const minBetEur = status?.minBet ?? 10;
   const maxBetEur = isVip
@@ -190,18 +231,28 @@ export default function CasinoPanel() {
     setError('');
     setBusy(true);
     setWheelSpinning(true);
-    setWheelAngle((prev) => prev + 720 + Math.floor(Math.random() * 360));
     playCasinoChipSfx();
     try {
-      const [res] = await Promise.all([
-        api.casinoRoulette({
-          bet: activeBet,
-          currency,
-          betType: rouletteBetType,
-          ...(rouletteBetType === 'NUMBER' ? { number: rouletteNumber } : {}),
-        }),
-        new Promise((r) => setTimeout(r, 750)),
-      ]);
+      const res = await api.casinoRoulette({
+        bet: activeBet,
+        currency,
+        betType: rouletteBetType,
+        ...(rouletteBetType === 'NUMBER' ? { number: rouletteNumber } : {}),
+      });
+      const outcome = res.outcomeNumber ?? res.resultNumber ?? 0;
+      const pocketIdx = Math.max(
+        0,
+        EUROPEAN_WHEEL_NUMBERS.indexOf(
+          outcome as (typeof EUROPEAN_WHEEL_NUMBERS)[number],
+        ),
+      );
+      const targetMod = (360 - pocketIdx * SLICE_DEG + 360) % 360;
+      setWheelAngle((prev) => {
+        const currentMod = ((prev % 360) + 360) % 360;
+        const delta = (targetMod - currentMod + 360) % 360;
+        return prev + 1080 + delta;
+      });
+      await new Promise((r) => setTimeout(r, 750));
       setRouletteResult(res);
       if (res.won) {
         playCasinoWinSfx();
@@ -533,8 +584,7 @@ export default function CasinoPanel() {
                 className="h-44 w-44 rounded-full border-4 border-amber-500/60 shadow-[0_0_30px_rgba(245,158,11,0.2)] transition-transform duration-700 ease-out"
                 style={{
                   transform: `rotate(${wheelAngle}deg)`,
-                  background:
-                    'conic-gradient(#16a34a 0deg 10deg, #b91c1c 10deg 20deg, #18181b 20deg 30deg, #b91c1c 30deg 40deg, #18181b 40deg 50deg, #b91c1c 50deg 60deg, #18181b 60deg 70deg, #b91c1c 70deg 80deg, #18181b 80deg 90deg, #b91c1c 90deg 100deg, #18181b 100deg 110deg, #b91c1c 110deg 120deg, #18181b 120deg 130deg, #b91c1c 130deg 140deg, #18181b 140deg 150deg, #b91c1c 150deg 160deg, #18181b 160deg 170deg, #b91c1c 170deg 180deg, #18181b 180deg 190deg, #b91c1c 190deg 200deg, #18181b 200deg 210deg, #b91c1c 210deg 220deg, #18181b 220deg 230deg, #b91c1c 230deg 240deg, #18181b 240deg 250deg, #b91c1c 250deg 260deg, #18181b 260deg 270deg, #b91c1c 270deg 280deg, #18181b 280deg 290deg, #b91c1c 290deg 300deg, #18181b 300deg 310deg, #b91c1c 310deg 320deg, #18181b 320deg 330deg, #b91c1c 330deg 340deg, #18181b 340deg 350deg, #b91c1c 350deg 360deg)',
+                  background: EUROPEAN_WHEEL_GRADIENT,
                 }}
               />
               <div className="absolute h-24 w-24 rounded-full border-2 border-amber-400/50 bg-zinc-950 flex flex-col items-center justify-center shadow-inner">

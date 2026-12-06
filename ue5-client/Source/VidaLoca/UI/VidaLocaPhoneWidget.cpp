@@ -1,4 +1,5 @@
 #include "VidaLocaPhoneWidget.h"
+#include "Engine/GameInstance.h"
 #include "Network/VidaLocaMmoSubsystem.h"
 
 void UVidaLocaPhoneWidget::NativeConstruct()
@@ -9,9 +10,22 @@ void UVidaLocaPhoneWidget::NativeConstruct()
 	{
 		if (UVidaLocaMmoSubsystem* Mmo = GI->GetSubsystem<UVidaLocaMmoSubsystem>())
 		{
-			Mmo->OnMmoResponse.AddDynamic(this, &UVidaLocaPhoneWidget::HandleMmoResponse);
+			Mmo->OnMmoResponse.AddUniqueDynamic(this, &UVidaLocaPhoneWidget::HandleMmoResponse);
 		}
 	}
+}
+
+void UVidaLocaPhoneWidget::NativeDestruct()
+{
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UVidaLocaMmoSubsystem* Mmo = GI->GetSubsystem<UVidaLocaMmoSubsystem>())
+		{
+			Mmo->OnMmoResponse.RemoveDynamic(this, &UVidaLocaPhoneWidget::HandleMmoResponse);
+		}
+	}
+
+	Super::NativeDestruct();
 }
 
 void UVidaLocaPhoneWidget::OpenApp(EVidaLocaPhoneApp App)

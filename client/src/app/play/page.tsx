@@ -44,8 +44,10 @@ const TUTORIAL_KEY = 'vidaloca_tutorial_dismissed';
 
 export default function PlayPage() {
   const router = useRouter();
-  const { token, player, refreshPlayer, logout } = useAuth();
+  const { token, player, loading, error, refreshPlayer, logout } = useAuth();
   const [tab, setTab] = useState<Tab>('calle');
+  const [marketSubtab, setMarketSubtab] = useState<'p2p' | 'vip'>('p2p');
+  const [marketSubtabNonce, setMarketSubtabNonce] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [showConvertModal, setShowConvertModal] = useState(false);
@@ -167,9 +169,53 @@ export default function PlayPage() {
     }
   }
 
+  if (token && error && !player && !loading) {
+    return (
+      <main className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl border border-rose-500/40 bg-zinc-900/90 p-6 text-center space-y-4 shadow-2xl">
+          <p className="text-xs font-bold uppercase tracking-widest text-rose-400">
+            Error de conexión
+          </p>
+          <h1 className="text-xl font-black text-white">
+            No pudimos cargar tu personaje
+          </h1>
+          <p className="text-xs text-zinc-400 leading-relaxed">{error}</p>
+          <div className="flex flex-wrap justify-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                void refreshPlayer();
+              }}
+              className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black text-zinc-950 hover:bg-amber-400"
+            >
+              Reintentar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                router.replace('/');
+              }}
+              className="rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2 text-xs font-semibold text-zinc-200 hover:border-amber-500/50"
+            >
+              Volver al inicio
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   if (!token || !player) {
     return <LoadingScreen />;
   }
+
+  const openVipShop = () => {
+    setMarketSubtab('vip');
+    setMarketSubtabNonce((n) => n + 1);
+    setTab('mercado');
+    setMobileMenuOpen(false);
+  };
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'calle', label: 'Calle' },
@@ -199,7 +245,12 @@ export default function PlayPage() {
           zoneName={transitionOverlay.zoneName}
         />
       )}
-      <StatsBar player={player} connected={connected} onLogout={logout} />
+      <StatsBar
+        player={player}
+        connected={connected}
+        onLogout={logout}
+        onOpenVipShop={openVipShop}
+      />
 
       {isGuest && (
         <div className="border-b border-sky-500/30 bg-sky-950/40 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
@@ -431,11 +482,22 @@ export default function PlayPage() {
             )}
             {tab === 'casino' && <CasinoPanel />}
             {tab === 'diario' && <EngagementPanel />}
-            {tab === 'misiones' && <MissionsPanel />}
-            {tab === 'mercado' && <MarketplacePanel />}
+            {tab === 'misiones' && (
+              <MissionsPanel onOpenVipShop={openVipShop} />
+            )}
+            {tab === 'mercado' && (
+              <MarketplacePanel
+                initialSubtab={marketSubtab}
+                subtabNonce={marketSubtabNonce}
+              />
+            )}
             {tab === 'inventario' && <InventoryPanel />}
-            {tab === 'vehiculos' && <VehiclesPanel />}
-            {tab === 'propiedades' && <PropertiesPanel />}
+            {tab === 'vehiculos' && (
+              <VehiclesPanel onOpenVipShop={openVipShop} />
+            )}
+            {tab === 'propiedades' && (
+              <PropertiesPanel onOpenVipShop={openVipShop} />
+            )}
             {tab === 'skills' && <SkillsBattlePass />}
             {tab === 'clanes' && <ClansPanel />}
             {tab === 'facciones' && (

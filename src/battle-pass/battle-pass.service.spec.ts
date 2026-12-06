@@ -2,7 +2,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
 import { BattlePassService } from './battle-pass.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { BATTLE_PASS_PREMIUM_PRICE_VC } from '../common/utils/battle-pass.util';
+import {
+  BATTLE_PASS_PREMIUM_PRICE_VC,
+  grantBattlePassXpTx,
+} from '../common/utils/battle-pass.util';
 
 describe('BattlePassService', () => {
   let service: BattlePassService;
@@ -206,5 +209,40 @@ describe('BattlePassService', () => {
       BadRequestException,
     );
     expect(prisma.player.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('grantBattlePassXpTx resets progress when player progress belongs to a previous season', async () => {
+    const season2 = { ...activeSeason, id: 'season-2', seasonNumber: 2 };
+    prisma.battlePassSeason.findFirst.mockResolvedValue(season2);
+    prisma.battlePassProgress.findUnique.mockResolvedValue({
+      id: 'bp-old',
+      playerId: 'player-1',
+      seasonId: 'season-1',
+      level: 45,
+      xp: 120,
+      isPremium: true,
+      rewardsClaimed: [1, 2, 3],
+    });
+    prisma.battlePassProgress.update.mockResolvedValue({
+      id: 'bp-old',
+      seasonId: 'season-2',
+      level: 2,
+      xp: 50,
+      isPremium: false,
+      rewardsClaimed: [],
+    });
+
+    await grantBattlePassXpTx(prisma, 'player-1', 250);
+
+    expect(prisma.battlePassProgress.update).toHaveBeenCalledWith({
+      where: { id: 'bp-old' },
+      data: {
+        seasonId: 'season-2',
+        level: 2,
+        xp: 50,
+        isPremium: false,
+        rewardsClaimed: [],
+      },
+    });
   });
 });

@@ -1,6 +1,9 @@
-# VidaLoca — Cliente Nativo Godot 4.3
+# VidaLoca — Prototipo Legacy Godot 4.3 (Offline / LAN)
 
-Cliente 3D nativo de **VidaLoca MMORPG** desarrollado para **Godot 4.3+** con soporte para:
+> **Aviso de Arquitectura:** Este directorio (`game-client/`, Godot 4.3) es el **prototipo legacy Offline / LAN**.
+> El **cliente nativo principal** de **VidaLoca MMORPG** (Windows, macOS y Google Play Android AAB con Lumen/Nanite, Chaos Vehicles, MetaHuman y `/ws-native`) se encuentra en **`ue5-client/`** (Unreal Engine 5.5). Consulta `docs/ue5-production/MASTER_PLAN.md` y `docs/ue5-production/PROTOCOL_CONTRACT.md`.
+
+Prototipo 3D de **VidaLoca MMORPG** desarrollado en **Godot 4.3+** con soporte heredado para:
 
 1. **Modo Historia (Offline)**: 5 capítulos ambientados en España con guardado/carga local en `user://vidaloca_save.json`.
 2. **Red Local (LAN)**: Multijugador directo mediante `ENetMultiplayerPeer` (Host o Unirse por IP/Puerto) con sincronización RPC de jugadores.

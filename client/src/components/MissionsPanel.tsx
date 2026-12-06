@@ -27,7 +27,11 @@ const STEP_COOLDOWN_SEC: Record<MissionTemplate['difficulty'], number> = {
   SUICIDE: 25,
 };
 
-export default function MissionsPanel() {
+export default function MissionsPanel({
+  onOpenVipShop,
+}: {
+  onOpenVipShop?: () => void;
+}) {
   const { token, player, refreshPlayer } = useAuth();
   const [tab, setTab] = useState<MissionTab>('STORY');
   const [cityFilter, setCityFilter] = useState<string>('ALL');
@@ -652,44 +656,57 @@ export default function MissionsPanel() {
                             {isSkipped ? 'Omitida' : 'Omitir'}
                           </button>
                         )}
-                      <button
-                        type="button"
-                        disabled={
-                          isActive ||
-                          isCompletedUnique ||
-                          cooldownHoursLeft > 0 ||
-                          lockedByLevel ||
-                          lockedByVip ||
-                          busy === t.id
-                        }
-                        onClick={() =>
-                          void runAction(
-                            t.id,
-                            () =>
+                      {lockedByVip &&
+                      !isActive &&
+                      !isCompletedUnique &&
+                      onOpenVipShop ? (
+                        <button
+                          type="button"
+                          onClick={onOpenVipShop}
+                          className="rounded-md border border-amber-400/60 bg-amber-500/20 px-2.5 py-1 text-xs font-bold text-amber-200 hover:bg-amber-500/30"
+                        >
+                          👑 Hazte VIP
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={
+                            isActive ||
+                            isCompletedUnique ||
+                            cooldownHoursLeft > 0 ||
+                            lockedByLevel ||
+                            lockedByVip ||
+                            busy === t.id
+                          }
+                          onClick={() =>
+                            void runAction(
+                              t.id,
+                              () =>
+                                isCoop
+                                  ? api.createCoopSquad(t.id)
+                                  : api.startMission(t.id),
                               isCoop
-                                ? api.createCoopSquad(t.id)
-                                : api.startMission(t.id),
-                            isCoop
-                              ? 'Escuadra Co-op creada: comparte el código con tus amigos'
-                              : 'Misión aceptada',
-                          )
-                        }
-                        className="rounded-md bg-amber-500/90 px-2.5 py-1 text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
-                      >
-                        {isActive
-                          ? 'En curso'
-                          : isCompletedUnique
-                            ? 'Completada ✓'
-                            : cooldownHoursLeft > 0
-                              ? `CD ~${cooldownHoursLeft}h`
-                              : lockedByVip
-                                ? 'Solo Club VIP'
-                                : lockedByLevel
-                                  ? `Req. Nv ${t.minLevel}`
-                                  : isCoop
-                                    ? 'Crear Escuadra'
-                                    : 'Aceptar'}
-                      </button>
+                                ? 'Escuadra Co-op creada: comparte el código con tus amigos'
+                                : 'Misión aceptada',
+                            )
+                          }
+                          className="rounded-md bg-amber-500/90 px-2.5 py-1 text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
+                        >
+                          {isActive
+                            ? 'En curso'
+                            : isCompletedUnique
+                              ? 'Completada ✓'
+                              : cooldownHoursLeft > 0
+                                ? `CD ~${cooldownHoursLeft}h`
+                                : lockedByVip
+                                  ? 'Solo Club VIP'
+                                  : lockedByLevel
+                                    ? `Req. Nv ${t.minLevel}`
+                                    : isCoop
+                                      ? 'Crear Escuadra'
+                                      : 'Aceptar'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </li>

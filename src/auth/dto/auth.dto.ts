@@ -147,3 +147,10 @@ export class ResetPasswordDto {
   })
   newPassword: string;
 }
+
+export class DeleteAccountDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(72)
+  password?: string;
+}

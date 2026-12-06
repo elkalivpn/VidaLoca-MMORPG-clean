@@ -1,4 +1,6 @@
 #include "VidaLocaPlayerController.h"
+#include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputAction.h"
@@ -12,6 +14,8 @@
 void AVidaLocaPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+	bEnableClickEvents = true;
+	bEnableTouchEvents = true;
 	ApplyDefaultMappingContext();
 #if PLATFORM_ANDROID
 	SetVirtualJoystickVisibility(true);
@@ -45,6 +49,7 @@ void AVidaLocaPlayerController::EnsureInputAssetsCreated()
 	SprintAction = MakeAction(TEXT("IA_VidaLoca_Sprint"), EInputActionValueType::Boolean);
 	AimAction = MakeAction(TEXT("IA_VidaLoca_Aim"), EInputActionValueType::Boolean);
 	FireAction = MakeAction(TEXT("IA_VidaLoca_Fire"), EInputActionValueType::Boolean);
+	ReloadAction = MakeAction(TEXT("IA_VidaLoca_Reload"), EInputActionValueType::Boolean);
 	InteractAction = MakeAction(TEXT("IA_VidaLoca_Interact"), EInputActionValueType::Boolean);
 	Weapon1Action = MakeAction(TEXT("IA_VidaLoca_Weapon1"), EInputActionValueType::Boolean);
 	Weapon2Action = MakeAction(TEXT("IA_VidaLoca_Weapon2"), EInputActionValueType::Boolean);
@@ -61,6 +66,7 @@ void AVidaLocaPlayerController::EnsureInputAssetsCreated()
 	DefaultMappingContext->MapKey(SprintAction, EKeys::LeftShift);
 	DefaultMappingContext->MapKey(AimAction, EKeys::RightMouseButton);
 	DefaultMappingContext->MapKey(FireAction, EKeys::LeftMouseButton);
+	DefaultMappingContext->MapKey(ReloadAction, EKeys::R);
 	DefaultMappingContext->MapKey(InteractAction, EKeys::E);
 	DefaultMappingContext->MapKey(Weapon1Action, EKeys::One);
 	DefaultMappingContext->MapKey(Weapon2Action, EKeys::Two);
@@ -123,12 +129,18 @@ void AVidaLocaPlayerController::SetupInputComponent()
 		EnhancedInput->BindAction(AimAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnAimStarted);
 		EnhancedInput->BindAction(AimAction, ETriggerEvent::Completed, this, &AVidaLocaPlayerController::OnAimCompleted);
 		EnhancedInput->BindAction(FireAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnFireTriggered);
+		EnhancedInput->BindAction(ReloadAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnReloadTriggered);
 		EnhancedInput->BindAction(InteractAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnInteractTriggered);
 		EnhancedInput->BindAction(Weapon1Action, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnWeapon1Triggered);
 		EnhancedInput->BindAction(Weapon2Action, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnWeapon2Triggered);
 		EnhancedInput->BindAction(SirenAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnSirenTriggered);
 		EnhancedInput->BindAction(ToggleLoginAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnToggleLoginTriggered);
 		EnhancedInput->BindAction(TogglePhoneAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnTogglePhoneTriggered);
+	}
+
+	if (InputComponent)
+	{
+		InputComponent->BindTouch(IE_Pressed, this, &AVidaLocaPlayerController::OnTouchPressed);
 	}
 }
 
@@ -210,9 +222,41 @@ void AVidaLocaPlayerController::OnAimCompleted()
 
 void AVidaLocaPlayerController::OnFireTriggered()
 {
+	if (bShowMouseCursor)
+	{
+		float MouseX = 0.0f;
+		float MouseY = 0.0f;
+		if (GetMousePosition(MouseX, MouseY))
+		{
+			if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(GetHUD()))
+			{
+				if (HUD->HandleScreenTap(FVector2D(MouseX, MouseY)))
+				{
+					return;
+				}
+			}
+		}
+	}
+
 	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn()))
 	{
 		Char->FireEquippedWeapon();
+	}
+}
+
+void AVidaLocaPlayerController::OnReloadTriggered()
+{
+	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn()))
+	{
+		Char->ReloadEquippedWeapon();
+	}
+}
+
+void AVidaLocaPlayerController::OnTouchPressed(ETouchIndex::Type, FVector Location)
+{
+	if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(GetHUD()))
+	{
+		HUD->HandleScreenTap(FVector2D(Location.X, Location.Y));
 	}
 }
 
@@ -254,23 +298,29 @@ void AVidaLocaPlayerController::OnSirenTriggered()
 
 void AVidaLocaPlayerController::OnToggleLoginTriggered()
 {
+	AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(GetHUD());
 	if (UGameInstance* GI = GetGameInstance())
 	{
 		if (UVidaLocaApiSubsystem* Api = GI->GetSubsystem<UVidaLocaApiSubsystem>())
 		{
 			if (Api->GetAccessToken().IsEmpty())
 			{
-				Api->LoginAsGuest();
-				if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(GetHUD()))
+				if (HUD && !HUD->IsAdultAgeConfirmed())
 				{
-					HUD->PushNarrativeFeed(TEXT("Conectando sesion +18 en Madrid Centro..."));
+					HUD->PromptAdultAgeGate();
+					return;
+				}
+				Api->LoginAsGuest();
+				if (HUD)
+				{
+					HUD->PushNarrativeFeed(TEXT("Conectando sesion +18..."));
 				}
 				return;
 			}
 		}
 	}
 
-	if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(GetHUD()))
+	if (HUD)
 	{
 		HUD->ToggleLoginPanel();
 	}

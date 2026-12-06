@@ -252,9 +252,7 @@ export class EngagementService {
       where: { referredByPlayerId: player.id },
     });
 
-    const isVipActive =
-      Boolean(player.isVip) &&
-      (!player.vipExpiresAt || player.vipExpiresAt > now);
+    const isVipActive = isPlayerVipActive(player);
 
     return {
       isGuest: Boolean(player.user?.isGuest),
@@ -291,9 +289,7 @@ export class EngagementService {
 
     const reward =
       DAILY_STREAK_REWARDS[streakInfo.nextDay - 1] ?? DAILY_STREAK_REWARDS[0];
-    const isVipActive =
-      Boolean(player.isVip) &&
-      (!player.vipExpiresAt || player.vipExpiresAt > now);
+    const isVipActive = isPlayerVipActive(player);
     const xpGain = isVipActive ? Math.round(reward.xp * 1.15) : reward.xp;
 
     const cutoff = new Date(now.getTime() - 20 * 60 * 60 * 1000);
@@ -375,29 +371,35 @@ export class EngagementService {
     const now = new Date();
     const dateKey = this.getTodayKey(now);
 
-    const player = await this.prisma.player.findUnique({
-      where: { id: playerId },
-      select: {
-        id: true,
-        dailyChallengesDate: true,
-        dailyChallengesProgress: true,
-      },
-    });
-    if (!player) return;
+    await this.prisma.$transaction(async (tx) => {
+      if (typeof (tx as { $queryRaw?: unknown }).$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT id FROM public.players WHERE id = ${playerId} FOR UPDATE`;
+      }
 
-    const state = this.normalizeProgress(
-      dateKey,
-      player.dailyChallengesDate,
-      player.dailyChallengesProgress,
-    );
-    state[metric] = (state[metric] || 0) + 1;
+      const player = await tx.player.findUnique({
+        where: { id: playerId },
+        select: {
+          id: true,
+          dailyChallengesDate: true,
+          dailyChallengesProgress: true,
+        },
+      });
+      if (!player) return;
 
-    await this.prisma.player.update({
-      where: { id: playerId },
-      data: {
-        dailyChallengesDate: dateKey,
-        dailyChallengesProgress: state,
-      },
+      const state = this.normalizeProgress(
+        dateKey,
+        player.dailyChallengesDate,
+        player.dailyChallengesProgress,
+      );
+      state[metric] = (state[metric] || 0) + 1;
+
+      await tx.player.update({
+        where: { id: playerId },
+        data: {
+          dailyChallengesDate: dateKey,
+          dailyChallengesProgress: state,
+        },
+      });
     });
   }
 
@@ -440,9 +442,7 @@ export class EngagementService {
       }
 
       state.claimed.push(challengeId);
-      const isVipActive =
-        Boolean(player.isVip) &&
-        (!player.vipExpiresAt || player.vipExpiresAt > now);
+      const isVipActive = isPlayerVipActive(player);
       const xpGain = isVipActive
         ? Math.round(def.rewardXp * 1.15)
         : def.rewardXp;
@@ -522,6 +522,7 @@ export class EngagementService {
       heat: true,
       faction: true,
       isVip: true,
+      vipExpiresAt: true,
       locationId: true,
       clanMember: {
         select: {
@@ -571,7 +572,7 @@ export class EngagementService {
       reputation: p.reputation,
       heat: p.heat,
       faction: p.faction,
-      isVip: p.isVip,
+      isVip: isPlayerVipActive(p),
       locationId: p.locationId,
       clanTag: p.clanMember?.clan?.tag ?? null,
     });

@@ -9,6 +9,7 @@ import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { calculateLevelFromXp } from '../common/utils/level.util';
 import { grantBattlePassXpTx } from '../common/utils/battle-pass.util';
+import { ZONES_BY_ID } from '../common/constants/zones';
 import { CreateHeistDto, HeistRole, JoinHeistDto } from './dto/heists.dto';
 import { AntiCheatService } from '../security/anti-cheat.service';
 
@@ -331,6 +332,14 @@ export class HeistsService {
       );
     }
 
+    const playerZoneId = player.locationId || 'madrid_centro';
+    const playerCity = ZONES_BY_ID[playerZoneId]?.city;
+    if (playerZoneId !== heist.zoneId && playerCity !== heist.city) {
+      throw new BadRequestException(
+        `Debes estar en ${heist.city} (${heist.zoneId}) para iniciar "${heist.name}"`,
+      );
+    }
+
     const alreadyInLobby = Array.from(this.lobbies.values()).find(
       (l) =>
         l.status === 'OPEN' &&
@@ -343,7 +352,7 @@ export class HeistsService {
     }
 
     const role: HeistRole = dto.role ?? 'DRIVER';
-    const zoneId = player.locationId || 'madrid_centro';
+    const zoneId = heist.zoneId;
     const lobby: HeistLobby = {
       id: randomUUID(),
       heistId: heist.id,

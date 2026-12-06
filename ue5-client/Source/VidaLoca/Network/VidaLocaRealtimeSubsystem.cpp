@@ -1,13 +1,57 @@
 #include "VidaLocaRealtimeSubsystem.h"
 #include "VidaLoca.h"
+#include "Dom/JsonObject.h"
+#include "Engine/GameInstance.h"
+#include "HAL/PlatformTime.h"
+#include "Modules/ModuleManager.h"
+#include "Network/VidaLocaApiSubsystem.h"
 #include "WebSocketsModule.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 
+void UVidaLocaRealtimeSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	Collection.InitializeDependency<UVidaLocaApiSubsystem>();
+
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UVidaLocaApiSubsystem* Api = GI->GetSubsystem<UVidaLocaApiSubsystem>())
+		{
+			Api->OnTokenRefreshed.AddUniqueDynamic(this, &UVidaLocaRealtimeSubsystem::HandleTokenRefreshed);
+		}
+	}
+}
+
 void UVidaLocaRealtimeSubsystem::Deinitialize()
 {
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UVidaLocaApiSubsystem* Api = GI->GetSubsystem<UVidaLocaApiSubsystem>())
+		{
+			Api->OnTokenRefreshed.RemoveDynamic(this, &UVidaLocaRealtimeSubsystem::HandleTokenRefreshed);
+		}
+	}
 	Disconnect();
 	Super::Deinitialize();
+}
+
+void UVidaLocaRealtimeSubsystem::HandleTokenRefreshed(const FString& NewAccessToken)
+{
+	if (NewAccessToken.IsEmpty())
+	{
+		return;
+	}
+
+	const bool bHadSession = !StoredJwtToken.IsEmpty();
+	StoredJwtToken = NewAccessToken;
+
+	if (bHadSession && !bIntentionalDisconnect && !IsConnected())
+	{
+		ReconnectAttempts = 0;
+		NextReconnectAtSec = 0.0;
+		OpenSocketInternal();
+	}
 }
 
 void UVidaLocaRealtimeSubsystem::Connect(const FString& JwtToken)

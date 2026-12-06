@@ -2,6 +2,7 @@ import { Controller, Get, Post, Body, UseGuards, Req } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { UserRole } from '@prisma/client';
 import {
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsString,
@@ -28,6 +29,30 @@ class AmountReasonDto {
 class PurchaseItemDto {
   @IsNumber()
   @Min(0.01)
+  @Max(100_000_000)
+  amount: number;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  item: string;
+}
+
+class VidaCoinAmountReasonDto {
+  @IsInt()
+  @Min(1)
+  @Max(100_000_000)
+  amount: number;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
+  reason: string;
+}
+
+class VidaCoinPurchaseItemDto {
+  @IsInt()
+  @Min(1)
   @Max(100_000_000)
   amount: number;
 
@@ -70,7 +95,7 @@ export class EconomyController {
   @Roles(UserRole.ADMIN)
   async addVidaCoins(
     @Req() req: { user: { id: string } },
-    @Body() dto: AmountReasonDto,
+    @Body() dto: VidaCoinAmountReasonDto,
   ) {
     return this.economyService.addVidaCoins(
       req.user.id,
@@ -82,7 +107,7 @@ export class EconomyController {
   @Post('vidacoins/spend')
   async spendVidaCoins(
     @Req() req: { user: { id: string } },
-    @Body() dto: AmountReasonDto,
+    @Body() dto: VidaCoinAmountReasonDto,
   ) {
     return this.economyService.spendVidaCoins(
       req.user.id,
@@ -94,7 +119,7 @@ export class EconomyController {
   @Post('purchase/vida')
   async purchaseWithVidaCoins(
     @Req() req: { user: { id: string } },
-    @Body() dto: PurchaseItemDto,
+    @Body() dto: VidaCoinPurchaseItemDto,
   ) {
     return this.economyService.purchaseWithVidaCoins(
       req.user.id,

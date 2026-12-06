@@ -454,7 +454,7 @@ model BattlePassProgress {
 model TransactionLog {
   id        String   @id @default(uuid())
   playerId  String
-  player    Player   @relation(fields: [playerId], references: [id])
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
   
   type      TransactionType
   amount    Decimal  @db.Decimal(14, 2)

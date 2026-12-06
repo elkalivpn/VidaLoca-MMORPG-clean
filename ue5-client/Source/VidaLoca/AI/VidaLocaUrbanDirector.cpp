@@ -1,5 +1,7 @@
 #include "VidaLocaUrbanDirector.h"
 #include "AI/VidaLocaNpcCharacter.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/VidaLocaVehiclePawn.h"
 #include "Network/VidaLocaApiSubsystem.h"
@@ -69,18 +71,24 @@ void AVidaLocaUrbanDirector::HandleProfileUpdated(const FVidaLocaPlayerProfile& 
 
 void AVidaLocaUrbanDirector::HandleCombatShot(const FVidaLocaCombatShot& Shot)
 {
+	NotifyGunshot(Shot.Origin, ResolveLocalPlayerPawn());
+}
+
+void AVidaLocaUrbanDirector::NotifyGunshot(const FVector& ShotOriginCm, AActor* InstigatorActor)
+{
+	AActor* Shooter = IsValid(InstigatorActor) ? InstigatorActor : ResolveLocalPlayerPawn();
 	for (const TObjectPtr<AVidaLocaNpcCharacter>& Civ : CivilianPool)
 	{
 		if (IsValid(Civ))
 		{
-			Civ->AlertGunshot(Shot.Origin);
+			Civ->AlertGunshot(ShotOriginCm, Shooter);
 		}
 	}
 	for (const TObjectPtr<AVidaLocaNpcCharacter>& Cop : PolicePool)
 	{
 		if (IsValid(Cop))
 		{
-			Cop->AlertGunshot(Shot.Origin);
+			Cop->AlertGunshot(ShotOriginCm, Shooter);
 		}
 	}
 }
@@ -134,12 +142,17 @@ void AVidaLocaUrbanDirector::ReconcileWantedLevel(int32 NewWantedLevel)
 	}
 
 	const int32 TargetCruisers = (Clamped >= 3) ? (Clamped - 2) : 0;
-	while (CruiserPool.Num() > TargetCruisers)
+	for (int32 i = CruiserPool.Num() - 1; i >= 0 && CruiserPool.Num() > TargetCruisers; --i)
 	{
-		AVidaLocaVehiclePawn* Removed = CruiserPool.Pop();
-		if (IsValid(Removed) && !Removed->HasDriver())
+		AVidaLocaVehiclePawn* Candidate = CruiserPool[i].Get();
+		if (!IsValid(Candidate))
 		{
-			Removed->Destroy();
+			CruiserPool.RemoveAt(i);
+		}
+		else if (!Candidate->HasDriver())
+		{
+			Candidate->Destroy();
+			CruiserPool.RemoveAt(i);
 		}
 	}
 

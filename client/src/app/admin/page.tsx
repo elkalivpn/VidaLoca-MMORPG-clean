@@ -7,11 +7,19 @@ import { useAuth } from '@/store/auth';
 import type { AdminOverviewResponse } from '@/types/game';
 
 export default function AdminPage() {
-  const { token } = useAuth();
+  const { token, user, player, refreshPlayer } = useAuth();
   const [data, setData] = useState<AdminOverviewResponse | null>(null);
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  const currentRole =
+    (data as (AdminOverviewResponse & { currentUserRole?: string }) | null)
+      ?.currentUserRole ??
+    user?.role ??
+    player?.user?.role ??
+    null;
+  const isAdmin = currentRole === 'ADMIN';
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -31,6 +39,12 @@ export default function AdminPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (token && !player) {
+      void refreshPlayer();
+    }
+  }, [token, player, refreshPlayer]);
 
   async function toggleBan(playerId: string, currentlyBanned: boolean) {
     setBusyId(`ban-${playerId}`);
@@ -150,9 +164,23 @@ export default function AdminPage() {
           </section>
 
           <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
-            <h2 className="text-sm font-bold text-amber-400">
-              Jugadores Recientes &amp; Soporte
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-amber-400">
+                Jugadores Recientes &amp; Soporte
+              </h2>
+              {currentRole && (
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                    isAdmin
+                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                      : 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                  }`}
+                >
+                  Rol: {currentRole}
+                  {!isAdmin ? ' · Solo lectura' : ''}
+                </span>
+              )}
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-zinc-800 text-zinc-400">
@@ -196,26 +224,34 @@ export default function AdminPage() {
                         )}
                       </td>
                       <td className="py-2 text-right space-x-1.5">
-                        <button
-                          type="button"
-                          disabled={busyId === `vip-${p.id}`}
-                          onClick={() => {
-                            void grantSupport(p.id, 7, 50);
-                          }}
-                          className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-300 hover:bg-amber-500/25 disabled:opacity-50"
-                        >
-                          +7d VIP &amp; 50 VC
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === `ban-${p.id}`}
-                          onClick={() => {
-                            void toggleBan(p.id, p.user.isBanned);
-                          }}
-                          className="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-[10px] font-bold text-rose-300 hover:bg-rose-500/25 disabled:opacity-50"
-                        >
-                          {p.user.isBanned ? 'Desbanear' : 'Banear'}
-                        </button>
+                        {isAdmin ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyId === `vip-${p.id}`}
+                              onClick={() => {
+                                void grantSupport(p.id, 7, 50);
+                              }}
+                              className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-300 hover:bg-amber-500/25 disabled:opacity-50"
+                            >
+                              +7d VIP &amp; 50 VC
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === `ban-${p.id}`}
+                              onClick={() => {
+                                void toggleBan(p.id, p.user.isBanned);
+                              }}
+                              className="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-[10px] font-bold text-rose-300 hover:bg-rose-500/25 disabled:opacity-50"
+                            >
+                              {p.user.isBanned ? 'Desbanear' : 'Banear'}
+                            </button>
+                          </>
+                        ) : (
+                          <span className="inline-block rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10px] text-zinc-400">
+                            Solo ADMIN
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}

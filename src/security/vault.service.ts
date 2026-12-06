@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { VaultCryptoService } from './vault-crypto.service';
@@ -254,6 +255,43 @@ export class VaultService {
     });
 
     return { revoked: true, vaultToken };
+  }
+
+  /**
+   * Shreds and deletes all vault records owned by a user during GDPR account deletion.
+   */
+  async purgeOwnerRecordsTx(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<number> {
+    const ownerHash = this.crypto.computeOwnerHash(userId);
+    const repo = (
+      tx as unknown as {
+        vaultRecord?: {
+          updateMany?: (args: unknown) => Promise<{ count: number }>;
+          deleteMany?: (args: unknown) => Promise<{ count: number }>;
+        };
+      }
+    )?.vaultRecord;
+    if (!repo?.deleteMany) {
+      return 0;
+    }
+
+    if (repo.updateMany) {
+      await repo.updateMany({
+        where: { ownerUserIdHash: ownerHash },
+        data: {
+          isRevoked: true,
+          encryptedPayload: 'SHREDDED',
+          encryptedDek: 'SHREDDED',
+        },
+      });
+    }
+
+    const deleted = await repo.deleteMany({
+      where: { ownerUserIdHash: ownerHash },
+    });
+    return deleted.count;
   }
 
   private toMaskedView(record: {

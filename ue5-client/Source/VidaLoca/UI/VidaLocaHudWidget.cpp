@@ -1,4 +1,5 @@
 #include "VidaLocaHudWidget.h"
+#include "Engine/GameInstance.h"
 #include "Network/VidaLocaApiSubsystem.h"
 #include "Network/VidaLocaRealtimeSubsystem.h"
 
@@ -10,15 +11,33 @@ void UVidaLocaHudWidget::NativeConstruct()
 	{
 		if (UVidaLocaApiSubsystem* Api = GI->GetSubsystem<UVidaLocaApiSubsystem>())
 		{
-			Api->OnProfileUpdated.AddDynamic(this, &UVidaLocaHudWidget::HandleProfileUpdated);
+			Api->OnProfileUpdated.AddUniqueDynamic(this, &UVidaLocaHudWidget::HandleProfileUpdated);
 			BP_OnProfileUpdated(Api->GetCachedProfile());
 		}
 		if (UVidaLocaRealtimeSubsystem* Rt = GI->GetSubsystem<UVidaLocaRealtimeSubsystem>())
 		{
-			Rt->OnChatMessage.AddDynamic(this, &UVidaLocaHudWidget::HandleChatMessage);
-			Rt->OnWorldEvent.AddDynamic(this, &UVidaLocaHudWidget::HandleWorldEvent);
+			Rt->OnChatMessage.AddUniqueDynamic(this, &UVidaLocaHudWidget::HandleChatMessage);
+			Rt->OnWorldEvent.AddUniqueDynamic(this, &UVidaLocaHudWidget::HandleWorldEvent);
 		}
 	}
+}
+
+void UVidaLocaHudWidget::NativeDestruct()
+{
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UVidaLocaApiSubsystem* Api = GI->GetSubsystem<UVidaLocaApiSubsystem>())
+		{
+			Api->OnProfileUpdated.RemoveDynamic(this, &UVidaLocaHudWidget::HandleProfileUpdated);
+		}
+		if (UVidaLocaRealtimeSubsystem* Rt = GI->GetSubsystem<UVidaLocaRealtimeSubsystem>())
+		{
+			Rt->OnChatMessage.RemoveDynamic(this, &UVidaLocaHudWidget::HandleChatMessage);
+			Rt->OnWorldEvent.RemoveDynamic(this, &UVidaLocaHudWidget::HandleWorldEvent);
+		}
+	}
+
+	Super::NativeDestruct();
 }
 
 void UVidaLocaHudWidget::SendZoneChatMessage(const FString& Message)

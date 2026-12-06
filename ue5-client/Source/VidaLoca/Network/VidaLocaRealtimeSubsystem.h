@@ -24,6 +24,7 @@ class VIDALOCA_API UVidaLocaRealtimeSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
 	UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Config")
@@ -120,4 +121,7 @@ private:
 	bool HandleMaintenanceTick(float DeltaTime);
 	void SendEvent(const FString& EventName, const TSharedPtr<FJsonObject>& Data);
 	void HandleMessage(const FString& RawJson);
+
+	UFUNCTION()
+	void HandleTokenRefreshed(const FString& NewAccessToken);
 };

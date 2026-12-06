@@ -226,17 +226,34 @@ export class MarketplaceService {
   ) {}
 
   async listActiveListings() {
-    return this.prisma.marketListing.findMany({
+    const listings = await this.prisma.marketListing.findMany({
       where: { status: MarketListingStatus.ACTIVE },
       include: {
         template: true,
         seller: {
-          select: { id: true, displayName: true, level: true, isVip: true },
+          select: {
+            id: true,
+            displayName: true,
+            level: true,
+            isVip: true,
+            vipExpiresAt: true,
+          },
         },
       },
       orderBy: { createdAt: 'desc' },
       take: 60,
     });
+    return listings.map((listing) => ({
+      ...listing,
+      seller: listing.seller
+        ? {
+            id: listing.seller.id,
+            displayName: listing.seller.displayName,
+            level: listing.seller.level,
+            isVip: isPlayerVipActive(listing.seller),
+          }
+        : listing.seller,
+    }));
   }
 
   async createListing(userId: string, dto: CreateListingDto) {
@@ -337,7 +354,7 @@ export class MarketplaceService {
         });
       }
 
-      return tx.marketListing.create({
+      const created = await tx.marketListing.create({
         data: {
           sellerId: player.id,
           templateId: invItem.templateId,
@@ -348,10 +365,27 @@ export class MarketplaceService {
         include: {
           template: true,
           seller: {
-            select: { id: true, displayName: true, level: true, isVip: true },
+            select: {
+              id: true,
+              displayName: true,
+              level: true,
+              isVip: true,
+              vipExpiresAt: true,
+            },
           },
         },
       });
+      return {
+        ...created,
+        seller: created.seller
+          ? {
+              id: created.seller.id,
+              displayName: created.seller.displayName,
+              level: created.seller.level,
+              isVip: isPlayerVipActive(created.seller),
+            }
+          : created.seller,
+      };
     });
   }
 
@@ -581,10 +615,22 @@ export class MarketplaceService {
     const offer = VIP_SHOP_OFFERS.find((o) => o.id === offerId);
     if (!offer) throw new NotFoundException('Oferta VIP no encontrada');
 
-    const player = await this.prisma.player.findUnique({ where: { userId } });
-    if (!player) throw new NotFoundException('Player not found');
-
     return this.prisma.$transaction(async (tx) => {
+      const initialPlayer = await tx.player.findUnique({
+        where: { userId },
+        select: { id: true },
+      });
+      if (!initialPlayer) throw new NotFoundException('Player not found');
+
+      if (typeof (tx as { $queryRaw?: unknown }).$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT id FROM public.players WHERE id = ${initialPlayer.id} FOR UPDATE`;
+      }
+
+      const player = await tx.player.findUnique({
+        where: { id: initialPlayer.id },
+      });
+      if (!player) throw new NotFoundException('Player not found');
+
       const debit = await tx.player.updateMany({
         where: { id: player.id, vidaCoins: { gte: offer.priceVida } },
         data: { vidaCoins: { decrement: offer.priceVida } },

@@ -1,9 +1,12 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
 import { createHash, randomUUID } from 'node:crypto';
 import type * as http from 'node:http';
 import type { Duplex } from 'node:stream';
 import { AuthenticatedSocket, RealtimeGateway } from './realtime.gateway';
-import type {
+import {
   ChatMessageDto,
   CombatFireDto,
   CombatPvpHitDto,
@@ -13,11 +16,59 @@ import type {
 
 const WS_MAGIC_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const DEFAULT_MAX_PAYLOAD_BYTES = 65_536;
+const MAX_FRAGMENT_CHUNKS = 16;
+
+export function isAllowedNativeWsOrigin(
+  originHeader: string | string[] | undefined,
+  env?: {
+    nodeEnv?: string;
+    frontendUrl?: string;
+    allowedOrigins?: string;
+  },
+): boolean {
+  const nodeEnv = env?.nodeEnv ?? process.env.NODE_ENV;
+  if (nodeEnv !== 'production') {
+    return true;
+  }
+
+  const rawOrigin = Array.isArray(originHeader)
+    ? originHeader[0]
+    : originHeader;
+  const origin = typeof rawOrigin === 'string' ? rawOrigin.trim() : '';
+  // Native desktop/mobile UE5 clients typically omit the browser Origin header
+  if (!origin) {
+    return true;
+  }
+
+  const allowed = [
+    env?.frontendUrl ?? process.env.FRONTEND_URL ?? '',
+    env?.allowedOrigins ?? process.env.ALLOWED_ORIGINS ?? '',
+    'https://vidaloca.nexusaiholding.com',
+    'https://api.vidaloca.nexusaiholding.com',
+    'https://vidaloca-mmorpg.vercel.app',
+    'http://localhost:3001',
+  ]
+    .join(',')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  return (
+    allowed.includes(origin) ||
+    /^https:\/\/vidaloca[a-z0-9-]*\.vercel\.app$/.test(origin) ||
+    /^https:\/\/([a-z0-9-]+\.)?nexusaiholding\.com$/.test(origin)
+  );
+}
 
 export interface DecodedWsFrame {
   fin: boolean;
   opcode: number;
+  masked: boolean;
   payload: Buffer;
+}
+
+export interface DecodeWsOptions {
+  requireMasked?: boolean;
 }
 
 export interface DecodeWsResult {
@@ -62,6 +113,7 @@ export function encodeWsTextFrame(text: string): Buffer {
 export function decodeWsFrames(
   buffer: Buffer,
   maxPayloadBytes = DEFAULT_MAX_PAYLOAD_BYTES,
+  options?: DecodeWsOptions,
 ): DecodeWsResult {
   const frames: DecodedWsFrame[] = [];
   let offset = 0;
@@ -72,6 +124,13 @@ export function decodeWsFrames(
     const fin = (firstByte & 0x80) !== 0;
     const opcode = firstByte & 0x0f;
     const masked = (secondByte & 0x80) !== 0;
+    if (options?.requireMasked && !masked) {
+      return {
+        frames,
+        remainder: Buffer.alloc(0),
+        protocolError: 'Client frames must be masked',
+      };
+    }
     let payloadLen = secondByte & 0x7f;
     let headerLen = 2;
 
@@ -122,7 +181,7 @@ export function decodeWsFrames(
       payload = Buffer.from(rawSlice);
     }
 
-    frames.push({ fin, opcode, payload });
+    frames.push({ fin, opcode, masked, payload });
     offset += totalLen;
   }
 
@@ -139,6 +198,7 @@ interface NativeClient {
   rooms: Set<string>;
   buffer: Buffer;
   fragmentChunks: Buffer[];
+  authenticated: boolean;
   closed: boolean;
 }
 
@@ -175,7 +235,10 @@ export class NativeWsBridge implements OnModuleDestroy {
     head: Buffer,
   ) => void;
 
-  constructor(private readonly realtimeGateway: RealtimeGateway) {
+  constructor(
+    private readonly realtimeGateway: RealtimeGateway,
+    @Optional() private readonly configService?: ConfigService,
+  ) {
     this.realtimeGateway.registerNativeBroadcaster({
       emitToRoom: (room, event, data, excludeSocketId) =>
         this.emitToRoom(room, event, data, excludeSocketId),
@@ -190,7 +253,7 @@ export class NativeWsBridge implements OnModuleDestroy {
     this.detachUpgradeListener();
     this.httpServer = httpServer;
     this.upgradeListener = (req, socket, head) => {
-      this.handleUpgrade(req, socket, head);
+      void this.handleUpgrade(req, socket, head);
     };
     httpServer.on('upgrade', this.upgradeListener);
     this.logger.log('Native RFC-6455 bridge attached on /ws-native');
@@ -213,13 +276,24 @@ export class NativeWsBridge implements OnModuleDestroy {
     this.upgradeListener = undefined;
   }
 
-  private handleUpgrade(
+  private async handleUpgrade(
     req: http.IncomingMessage,
     socket: Duplex,
     head: Buffer,
-  ): void {
+  ): Promise<void> {
     const parsedUrl = new URL(req.url ?? '/', 'http://localhost');
     if (parsedUrl.pathname !== '/ws-native') {
+      return;
+    }
+
+    const originAllowed = isAllowedNativeWsOrigin(req.headers.origin, {
+      nodeEnv: this.configService?.get<string>('NODE_ENV'),
+      frontendUrl: this.configService?.get<string>('FRONTEND_URL'),
+      allowedOrigins: this.configService?.get<string>('ALLOWED_ORIGINS'),
+    });
+    if (!originAllowed) {
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      socket.destroy();
       return;
     }
 
@@ -317,6 +391,7 @@ export class NativeWsBridge implements OnModuleDestroy {
       rooms,
       buffer: head.length > 0 ? Buffer.from(head) : Buffer.alloc(0),
       fragmentChunks: [],
+      authenticated: false,
       closed: false,
     };
     clientRef.current = client;
@@ -333,26 +408,46 @@ export class NativeWsBridge implements OnModuleDestroy {
       this.cleanupClient(client);
     });
 
+    await this.realtimeGateway.handleConnection(client.adapter);
+    if (client.closed || !client.adapter.userId) {
+      if (!client.closed) {
+        this.closeClient(client, 1008, 'Authentication required');
+      }
+      return;
+    }
+
+    client.authenticated = true;
     if (client.buffer.length > 0) {
       this.drainBuffer(client);
     }
-
-    void this.realtimeGateway.handleConnection(client.adapter);
   }
 
   private onSocketData(client: NativeClient, chunk: Buffer): void {
     if (client.closed) return;
+    if (
+      !client.authenticated &&
+      client.buffer.length + chunk.length > DEFAULT_MAX_PAYLOAD_BYTES * 2
+    ) {
+      this.closeClient(client, 1009, 'Pre-auth buffer limit exceeded');
+      return;
+    }
     client.buffer =
       client.buffer.length > 0 ? Buffer.concat([client.buffer, chunk]) : chunk;
-    this.drainBuffer(client);
+    if (client.authenticated) {
+      this.drainBuffer(client);
+    }
   }
 
   private drainBuffer(client: NativeClient): void {
-    const decoded = decodeWsFrames(client.buffer);
+    const decoded = decodeWsFrames(client.buffer, DEFAULT_MAX_PAYLOAD_BYTES, {
+      requireMasked: true,
+    });
     client.buffer = decoded.remainder;
 
     if (decoded.protocolError) {
-      this.closeClient(client, 1009, decoded.protocolError);
+      const code =
+        decoded.protocolError === 'Client frames must be masked' ? 1002 : 1009;
+      this.closeClient(client, code, decoded.protocolError);
       return;
     }
 
@@ -379,6 +474,10 @@ export class NativeWsBridge implements OnModuleDestroy {
         frame.opcode === 0x0
       ) {
         if (!frame.fin) {
+          if (client.fragmentChunks.length >= MAX_FRAGMENT_CHUNKS) {
+            this.closeClient(client, 1009, 'Too many frame fragments');
+            return;
+          }
           client.fragmentChunks.push(frame.payload);
           const total = client.fragmentChunks.reduce(
             (acc, part) => acc + part.length,
@@ -400,6 +499,25 @@ export class NativeWsBridge implements OnModuleDestroy {
         void this.handleIncomingText(client, payload.toString('utf8'));
       }
     }
+  }
+
+  private validateDto<T extends object>(
+    cls: new () => T,
+    raw: Record<string, unknown>,
+  ): { dto?: T; error?: string } {
+    const instance = plainToInstance(cls, raw);
+    const errors = validateSync(instance, {
+      whitelist: true,
+      forbidNonWhitelisted: false,
+      skipMissingProperties: false,
+    });
+    if (errors.length > 0) {
+      const messages = errors
+        .flatMap((err) => Object.values(err.constraints ?? {}))
+        .join('; ');
+      return { error: messages || 'Invalid payload' };
+    }
+    return { dto: { ...instance } };
   }
 
   async handleIncomingText(
@@ -432,42 +550,78 @@ export class NativeWsBridge implements OnModuleDestroy {
         case 'ping':
           this.sendJson(client, 'pong', { timestamp: Date.now() });
           return;
-        case 'player:move':
+        case 'player:move': {
+          const check = this.validateDto(PlayerMoveDto, data);
+          if (check.error || !check.dto) {
+            this.sendJson(client, 'error', { event, message: check.error });
+            return;
+          }
           result = this.realtimeGateway.handlePlayerMove(
             client.adapter,
-            data as unknown as PlayerMoveDto,
+            check.dto,
           );
           break;
-        case 'zone:join':
+        }
+        case 'zone:join': {
+          const check = this.validateDto(JoinZoneDto, data);
+          if (check.error || !check.dto) {
+            this.sendJson(client, 'error', { event, message: check.error });
+            return;
+          }
           result = await this.realtimeGateway.handleJoinZone(
             client.adapter,
-            data as unknown as JoinZoneDto,
+            check.dto,
           );
           break;
-        case 'combat:fire':
+        }
+        case 'combat:fire': {
+          const check = this.validateDto(CombatFireDto, data);
+          if (check.error || !check.dto) {
+            this.sendJson(client, 'error', { event, message: check.error });
+            return;
+          }
           result = this.realtimeGateway.handleCombatFire(
             client.adapter,
-            data as unknown as CombatFireDto,
+            check.dto,
           );
           break;
-        case 'combat:pvp-hit':
+        }
+        case 'combat:pvp-hit': {
+          const check = this.validateDto(CombatPvpHitDto, data);
+          if (check.error || !check.dto) {
+            this.sendJson(client, 'error', { event, message: check.error });
+            return;
+          }
           result = await this.realtimeGateway.handleCombatPvpHit(
             client.adapter,
-            data as unknown as CombatPvpHitDto,
+            check.dto,
           );
           break;
-        case 'chat:zone':
+        }
+        case 'chat:zone': {
+          const check = this.validateDto(ChatMessageDto, data);
+          if (check.error || !check.dto) {
+            this.sendJson(client, 'error', { event, message: check.error });
+            return;
+          }
           result = await this.realtimeGateway.handleZoneChat(
             client.adapter,
-            data as unknown as ChatMessageDto,
+            check.dto,
           );
           break;
-        case 'chat:global':
+        }
+        case 'chat:global': {
+          const check = this.validateDto(ChatMessageDto, data);
+          if (check.error || !check.dto) {
+            this.sendJson(client, 'error', { event, message: check.error });
+            return;
+          }
           result = await this.realtimeGateway.handleGlobalChat(
             client.adapter,
-            data as unknown as ChatMessageDto,
+            check.dto,
           );
           break;
+        }
         case 'presence:request':
           result = this.realtimeGateway.handlePresenceRequest(client.adapter);
           break;

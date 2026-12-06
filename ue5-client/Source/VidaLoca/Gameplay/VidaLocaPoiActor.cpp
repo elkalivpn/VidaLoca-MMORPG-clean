@@ -1,6 +1,7 @@
 #include "VidaLocaPoiActor.h"
 #include "VidaLoca.h"
 #include "Components/SphereComponent.h"
+#include "Engine/GameInstance.h"
 #include "Gameplay/VidaLocaCharacter.h"
 #include "Network/VidaLocaApiSubsystem.h"
 

@@ -1,4 +1,5 @@
 #include "VidaLocaLoginWidget.h"
+#include "Engine/GameInstance.h"
 #include "Network/VidaLocaApiSubsystem.h"
 
 void UVidaLocaLoginWidget::NativeConstruct()
@@ -9,9 +10,22 @@ void UVidaLocaLoginWidget::NativeConstruct()
 	{
 		if (UVidaLocaApiSubsystem* Api = GI->GetSubsystem<UVidaLocaApiSubsystem>())
 		{
-			Api->OnAuthCompleted.AddDynamic(this, &UVidaLocaLoginWidget::HandleAuthCompleted);
+			Api->OnAuthCompleted.AddUniqueDynamic(this, &UVidaLocaLoginWidget::HandleAuthCompleted);
 		}
 	}
+}
+
+void UVidaLocaLoginWidget::NativeDestruct()
+{
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UVidaLocaApiSubsystem* Api = GI->GetSubsystem<UVidaLocaApiSubsystem>())
+		{
+			Api->OnAuthCompleted.RemoveDynamic(this, &UVidaLocaLoginWidget::HandleAuthCompleted);
+		}
+	}
+
+	Super::NativeDestruct();
 }
 
 void UVidaLocaLoginWidget::SubmitEmailLogin(const FString& Email, const FString& Password)

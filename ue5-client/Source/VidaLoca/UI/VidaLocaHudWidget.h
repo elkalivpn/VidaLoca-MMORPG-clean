@@ -12,6 +12,7 @@ class VIDALOCA_API UVidaLocaHudWidget : public UUserWidget
 
 public:
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|UI")
 	void SendZoneChatMessage(const FString& Message);

@@ -163,19 +163,45 @@ describe('HeistsService', () => {
 
   describe('joinLobby', () => {
     it('allows another player in the same zone to join with a free role', async () => {
-      prisma.player.findUnique.mockResolvedValueOnce(leaderPlayer);
+      prisma.player.findUnique.mockResolvedValueOnce({
+        ...leaderPlayer,
+        locationId: 'puerto_banus',
+      });
       const lobby = await service.createLobby('user-1', {
         heistId: 'yate_puerto_banus',
         role: 'DRIVER',
       });
 
-      prisma.player.findUnique.mockResolvedValueOnce(hackerPlayer);
+      prisma.player.findUnique.mockResolvedValueOnce({
+        ...hackerPlayer,
+        locationId: 'puerto_banus',
+      });
       const updated = await service.joinLobby('user-2', lobby.id, {
         role: 'HACKER',
       });
 
       expect(updated.participants).toHaveLength(2);
       expect(updated.participants[1].role).toBe('HACKER');
+    });
+
+    it('rejects creating a heist lobby from a different city/zone and binds lobby.zoneId to heist.zoneId', async () => {
+      prisma.player.findUnique.mockResolvedValueOnce(leaderPlayer);
+      await expect(
+        service.createLobby('user-1', {
+          heistId: 'yate_puerto_banus',
+          role: 'DRIVER',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      prisma.player.findUnique.mockResolvedValueOnce({
+        ...leaderPlayer,
+        locationId: 'marbella_centro',
+      });
+      const lobby = await service.createLobby('user-1', {
+        heistId: 'yate_puerto_banus',
+        role: 'DRIVER',
+      });
+      expect(lobby.zoneId).toBe('puerto_banus');
     });
 
     it('rejects joining if role is already taken', async () => {
@@ -211,7 +237,10 @@ describe('HeistsService', () => {
 
   describe('executeLobby', () => {
     it('rejects execution when crew size is below minCrew', async () => {
-      prisma.player.findUnique.mockResolvedValueOnce(leaderPlayer);
+      prisma.player.findUnique.mockResolvedValueOnce({
+        ...leaderPlayer,
+        locationId: 'puerto_banus',
+      });
       const lobby = await service.createLobby('user-1', {
         heistId: 'yate_puerto_banus',
         role: 'DRIVER',

@@ -129,6 +129,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Combat")
 	void FireEquippedWeapon();
 
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Combat")
+	void ReloadEquippedWeapon();
+
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Interaction")
 	void TryInteractOrEnterVehicle();
 
@@ -154,6 +157,8 @@ private:
 	bool bHasRemoteTarget = false;
 	double LastFireTimeSec = -10.0;
 	double LastPveCombatApiSec = -10.0;
+	double ReloadCompletesSec = 0.0;
+	bool bIsReloading = false;
 
 	TWeakObjectPtr<AVidaLocaPoiActor> NearbyPoi;
 	TWeakObjectPtr<AVidaLocaVehiclePawn> DrivingVehicle;

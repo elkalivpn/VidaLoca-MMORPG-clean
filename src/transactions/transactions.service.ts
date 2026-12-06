@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma, TransactionType, Currency } from '@prisma/client';
 
@@ -35,7 +35,7 @@ export class TransactionsService {
     const player = await this.prisma.player.findUnique({ where: { userId } });
 
     if (!player) {
-      throw new Error('Player not found');
+      throw new NotFoundException('Player not found');
     }
 
     const skip = (page - 1) * limit;
@@ -56,7 +56,7 @@ export class TransactionsService {
     const player = await this.prisma.player.findUnique({ where: { userId } });
 
     if (!player) {
-      throw new Error('Player not found');
+      throw new NotFoundException('Player not found');
     }
 
     const where: Prisma.TransactionLogWhereInput = { playerId: player.id };

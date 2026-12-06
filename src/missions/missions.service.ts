@@ -613,16 +613,6 @@ export class MissionsService {
       tpl.mode === MissionMode.ONLINE_COOP && participants.length > 1;
     const bonusMultiplier = isTeamBonus ? 1.2 : 1.0;
 
-    const isVipActive = isPlayerVipActive(player);
-    const eurosMultiplier = bonusMultiplier * (isVipActive ? 1.05 : 1.0);
-    const xpMultiplier = bonusMultiplier * (isVipActive ? 1.15 : 1.0);
-
-    const grantedEuros = Math.round(toEuros(tpl.rewardEuros) * eurosMultiplier);
-    const grantedXp = Math.round(tpl.rewardXp * xpMultiplier);
-    const grantedVidaCoins = tpl.rewardVidaCoins ?? 0;
-    const grantedReputation = tpl.rewardReputation ?? 0;
-    const battlePassXpGain = Math.max(10, Math.round(grantedXp * 0.25));
-
     const claimResult = await this.prisma.$transaction(async (tx) => {
       // Atomic status transition to prevent concurrent double-claim exploit
       const claimGuard = await tx.playerMission.updateMany({
@@ -652,6 +642,14 @@ export class MissionsService {
         : [player.id];
 
       let callerUpdatedPlayer = player;
+      let callerRewards = {
+        euros: 0,
+        xp: 0,
+        vidaCoins: tpl.rewardVidaCoins ?? 0,
+        reputation: tpl.rewardReputation ?? 0,
+        battlePassXp: 10,
+        vipBonusApplied: false,
+      };
       let unlockedItem: { id: string; name: string; rarity: string } | null =
         null;
 
@@ -661,6 +659,20 @@ export class MissionsService {
             ? player
             : await tx.player.findUnique({ where: { id: pid } });
         if (!dbPlayer) continue;
+
+        const participantVipActive = isPlayerVipActive(dbPlayer);
+        const eurosMultiplier =
+          bonusMultiplier * (participantVipActive ? 1.05 : 1.0);
+        const xpMultiplier =
+          bonusMultiplier * (participantVipActive ? 1.15 : 1.0);
+
+        const grantedEuros = Math.round(
+          toEuros(tpl.rewardEuros) * eurosMultiplier,
+        );
+        const grantedXp = Math.round(tpl.rewardXp * xpMultiplier);
+        const grantedVidaCoins = tpl.rewardVidaCoins ?? 0;
+        const grantedReputation = tpl.rewardReputation ?? 0;
+        const battlePassXpGain = Math.max(10, Math.round(grantedXp * 0.25));
 
         await tx.completedMission.create({
           data: {
@@ -688,6 +700,14 @@ export class MissionsService {
 
         if (dbPlayer.id === player.id) {
           callerUpdatedPlayer = updatedP;
+          callerRewards = {
+            euros: grantedEuros,
+            xp: grantedXp,
+            vidaCoins: grantedVidaCoins,
+            reputation: grantedReputation,
+            battlePassXp: battlePassXpGain,
+            vipBonusApplied: participantVipActive,
+          };
         }
 
         await tx.transactionLog.create({
@@ -696,7 +716,7 @@ export class MissionsService {
             type: 'EARN',
             amount: grantedEuros,
             currency: 'EUR',
-            reason: `Mission reward: ${tpl.title}${isTeamBonus ? ' (Co-op +20%)' : ''}${isVipActive ? ' (VIP +5%)' : ''}`,
+            reason: `Mission reward: ${tpl.title}${isTeamBonus ? ' (Co-op +20%)' : ''}${participantVipActive ? ' (VIP +5%)' : ''}`,
             reference: missionId,
           },
         });
@@ -747,13 +767,13 @@ export class MissionsService {
       return {
         mission: { ...mission, status: MissionStatus.CLAIMED },
         rewards: {
-          euros: grantedEuros,
-          xp: grantedXp,
-          vidaCoins: grantedVidaCoins,
-          reputation: grantedReputation,
-          battlePassXp: battlePassXpGain,
+          euros: callerRewards.euros,
+          xp: callerRewards.xp,
+          vidaCoins: callerRewards.vidaCoins,
+          reputation: callerRewards.reputation,
+          battlePassXp: callerRewards.battlePassXp,
           coopBonusApplied: isTeamBonus,
-          vipBonusApplied: isVipActive,
+          vipBonusApplied: callerRewards.vipBonusApplied,
           unlockedItem,
         },
         player: {

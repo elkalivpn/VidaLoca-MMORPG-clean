@@ -1,7 +1,9 @@
 #include "VidaLocaApiSubsystem.h"
 #include "VidaLoca.h"
+#include "Engine/GameInstance.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpResponse.h"
+#include "Network/VidaLocaRealtimeSubsystem.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 
@@ -72,6 +74,28 @@ void UVidaLocaApiSubsystem::FetchManifest()
 			}
 
 			Self->CachedManifest = Manifest;
+			if (!Manifest.ApiBaseUrl.IsEmpty())
+			{
+				FString NormalizedApiUrl = Manifest.ApiBaseUrl.TrimStartAndEnd();
+				while (NormalizedApiUrl.EndsWith(TEXT("/")))
+				{
+					NormalizedApiUrl.LeftChopInline(1);
+				}
+				if (!NormalizedApiUrl.IsEmpty())
+				{
+					Self->ApiBaseUrl = NormalizedApiUrl;
+				}
+			}
+			if (!Manifest.WsNativeUrl.IsEmpty())
+			{
+				if (UGameInstance* GI = Self->GetGameInstance())
+				{
+					if (UVidaLocaRealtimeSubsystem* Rt = GI->GetSubsystem<UVidaLocaRealtimeSubsystem>())
+					{
+						Rt->WsNativeUrl = Manifest.WsNativeUrl.TrimStartAndEnd();
+					}
+				}
+			}
 			const TSharedPtr<FJsonObject>* AndroidObj = nullptr;
 			if (Data->TryGetObjectField(TEXT("android"), AndroidObj) && AndroidObj && (*AndroidObj).IsValid())
 			{
@@ -206,12 +230,22 @@ void UVidaLocaApiSubsystem::RefreshAccessToken()
 
 void UVidaLocaApiSubsystem::RefreshTokenInternal(TFunction<void(bool)> OnRefreshed)
 {
-	if (RefreshToken.IsEmpty() || bRefreshInFlight)
+	if (RefreshToken.IsEmpty())
 	{
 		if (OnRefreshed)
 		{
 			OnRefreshed(false);
 		}
+		return;
+	}
+
+	if (OnRefreshed)
+	{
+		PendingRefreshCallbacks.Add(MoveTemp(OnRefreshed));
+	}
+
+	if (bRefreshInFlight)
+	{
 		return;
 	}
 
@@ -221,17 +255,16 @@ void UVidaLocaApiSubsystem::RefreshTokenInternal(TFunction<void(bool)> OnRefresh
 
 	TWeakObjectPtr<UVidaLocaApiSubsystem> WeakThis(this);
 	SendRequest(TEXT("/auth/refresh"), TEXT("POST"), Body,
-		[WeakThis, OnRefreshed](bool bOk, const TSharedPtr<FJsonObject>& Data, const FString&)
+		[WeakThis](bool bOk, const TSharedPtr<FJsonObject>& Data, const FString&)
 		{
 			UVidaLocaApiSubsystem* Self = WeakThis.Get();
 			if (!Self)
 			{
-				if (OnRefreshed)
-				{
-					OnRefreshed(false);
-				}
 				return;
 			}
+
+			TArray<TFunction<void(bool)>> Callbacks = MoveTemp(Self->PendingRefreshCallbacks);
+			Self->PendingRefreshCallbacks.Reset();
 			Self->bRefreshInFlight = false;
 
 			bool bUpdated = false;
@@ -250,9 +283,17 @@ void UVidaLocaApiSubsystem::RefreshTokenInternal(TFunction<void(bool)> OnRefresh
 				}
 			}
 
-			if (OnRefreshed)
+			if (bUpdated)
 			{
-				OnRefreshed(bUpdated);
+				Self->OnTokenRefreshed.Broadcast(Self->AccessToken);
+			}
+
+			for (const TFunction<void(bool)>& Cb : Callbacks)
+			{
+				if (Cb)
+				{
+					Cb(bUpdated);
+				}
 			}
 		},
 		true);
@@ -532,12 +573,28 @@ void UVidaLocaApiSubsystem::SendRequest(
 			}
 
 			const FString Raw = Response->GetContentAsString();
-			TSharedPtr<FJsonObject> Root;
+			TSharedPtr<FJsonValue> ParsedVal;
 			TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Raw);
 
-			if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
+			if (!FJsonSerializer::Deserialize(Reader, ParsedVal) || !ParsedVal.IsValid())
 			{
 				Callback(false, nullptr, FString::Printf(TEXT("Invalid JSON (HTTP %d)"), Code));
+				return;
+			}
+
+			if (ParsedVal->Type == EJson::Array)
+			{
+				TSharedPtr<FJsonObject> ArrayWrapper = MakeShared<FJsonObject>();
+				ArrayWrapper->SetArrayField(TEXT("items"), ParsedVal->AsArray());
+				const bool bOk = (Code >= 200 && Code < 300);
+				Callback(bOk, ArrayWrapper, bOk ? TEXT("") : Raw);
+				return;
+			}
+
+			const TSharedPtr<FJsonObject> Root = ParsedVal->AsObject();
+			if (!Root.IsValid())
+			{
+				Callback(false, nullptr, FString::Printf(TEXT("Invalid JSON object (HTTP %d)"), Code));
 				return;
 			}
 
@@ -555,9 +612,17 @@ void UVidaLocaApiSubsystem::SendRequest(
 					return;
 				}
 				const TSharedPtr<FJsonObject>* DataObj = nullptr;
-				if (Root->TryGetObjectField(TEXT("data"), DataObj) && DataObj)
+				if (Root->TryGetObjectField(TEXT("data"), DataObj) && DataObj && (*DataObj).IsValid())
 				{
 					Callback(true, *DataObj, TEXT(""));
+					return;
+				}
+				const TArray<TSharedPtr<FJsonValue>>* DataArray = nullptr;
+				if (Root->TryGetArrayField(TEXT("data"), DataArray) && DataArray)
+				{
+					TSharedPtr<FJsonObject> ArrayWrapper = MakeShared<FJsonObject>();
+					ArrayWrapper->SetArrayField(TEXT("items"), *DataArray);
+					Callback(true, ArrayWrapper, TEXT(""));
 					return;
 				}
 			}

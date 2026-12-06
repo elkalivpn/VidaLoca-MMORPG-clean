@@ -19,8 +19,8 @@ import {
 } from '@/data/cities';
 import type {
   CityLocation,
+  TravelResult,
   WorldMapResponse,
-  WorldTravelResponse,
 } from '@/types/game';
 
 const OFFLINE_SPAIN_STYLE: maplibregl.StyleSpecification = {
@@ -358,9 +358,7 @@ export default function CityMap({
   const [selectedId, setSelectedId] = useState<string>(hereId);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [travelResult, setTravelResult] = useState<WorldTravelResponse | null>(
-    null,
-  );
+  const [travelResult, setTravelResult] = useState<TravelResult | null>(null);
   const [webglOk, setWebglOk] = useState<boolean>(true);
   const [mapReady, setMapReady] = useState(false);
 
@@ -703,10 +701,18 @@ export default function CityMap({
   }
 
   const guardiaEncounter = Boolean(
-    travelResult?.guardiaCivil?.encountered ||
-    travelResult?.checkpoint?.triggered ||
     travelResult?.narrative?.toLowerCase().includes('guardia civil'),
   );
+  const travelVehicleLabel =
+    typeof travelResult?.vehicleUsed === 'string'
+      ? travelResult.vehicleUsed
+      : travelResult?.vehicleUsed?.name;
+  const travelDurationLabel =
+    typeof travelResult?.durationSec === 'number'
+      ? travelResult.durationSec >= 60
+        ? `${Math.floor(travelResult.durationSec / 60)}m ${travelResult.durationSec % 60}s`
+        : `${travelResult.durationSec}s`
+      : null;
 
   return (
     <div className="space-y-4">
@@ -783,6 +789,12 @@ export default function CityMap({
                 ? 'Control de Guardia Civil en ruta'
                 : 'Llegada confirmada'}
             </span>
+            {travelResult.from && travelResult.to && (
+              <span className="text-xs font-normal text-zinc-200">
+                {travelResult.from.name} ({travelResult.from.city}) →{' '}
+                {travelResult.to.name} ({travelResult.to.city})
+              </span>
+            )}
             {travelResult.highway && (
               <span className="rounded bg-zinc-900/80 px-2 py-0.5 text-[11px] font-normal text-amber-300">
                 {travelResult.highway}
@@ -793,23 +805,26 @@ export default function CityMap({
                 · {travelResult.distanceKm} km
               </span>
             )}
+            {travelDurationLabel && (
+              <span className="text-xs font-normal text-zinc-300">
+                · {travelDurationLabel}
+              </span>
+            )}
             {typeof travelResult.costEuros === 'number' && (
               <span className="text-xs font-normal text-zinc-300">
                 · {travelResult.costEuros} €
               </span>
             )}
+            {travelVehicleLabel && (
+              <span className="text-xs font-normal text-sky-300">
+                · {travelVehicleLabel}
+              </span>
+            )}
           </div>
           <p className="mt-1 text-xs leading-relaxed text-zinc-200">
             {travelResult.narrative ||
-              `Has llegado a ${selectedZone.name} (${selectedZone.city}).`}
+              `Has llegado a ${travelResult.to?.name ?? selectedZone.name} (${travelResult.to?.city ?? selectedZone.city}).`}
           </p>
-          {(travelResult.guardiaCivil?.message ||
-            travelResult.checkpoint?.message) && (
-            <p className="mt-1 text-xs font-medium text-amber-300">
-              {travelResult.guardiaCivil?.message ||
-                travelResult.checkpoint?.message}
-            </p>
-          )}
         </div>
       )}
 
@@ -829,10 +844,12 @@ export default function CityMap({
                   España + Baleares + Canarias
                 </span>
               </div>
-              <svg
-                viewBox="0 0 100 100"
-                className="h-[390px] w-full rounded-lg border border-zinc-800/80 bg-zinc-900/40"
-              >
+              <div className="relative h-[390px] w-full overflow-hidden rounded-lg border border-zinc-800/80 bg-zinc-900/40">
+                <svg
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  className="h-full w-full"
+                >
                 {/* Canarias inset frame */}
                 <rect
                   x="4"
@@ -1037,35 +1054,36 @@ export default function CityMap({
                   strokeWidth="0.55"
                   strokeDasharray="1 1"
                 />
-              </svg>
-              {zones.map((z) => {
-                const isHere = z.id === hereId;
-                const isSelected = z.id === selectedZone.id;
-                return (
-                  <button
-                    key={z.id}
-                    type="button"
-                    onClick={() => selectZone(z)}
-                    style={{ left: `${z.x ?? 50}%`, top: `${z.y ?? 50}%` }}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
-                  >
-                    <span
-                      className={`h-3.5 w-3.5 rounded-full border border-zinc-950 shadow-md ${VIBE_COLORS[z.vibe]} ${
-                        isHere
-                          ? 'ring-4 ring-emerald-400/50'
-                          : isSelected
-                            ? 'ring-4 ring-sky-400/60'
-                            : ''
-                      }`}
-                    />
-                    <span className="mt-1 rounded bg-zinc-950/90 px-1.5 py-0.5 text-[10px] text-zinc-100 border border-zinc-800 whitespace-nowrap">
-                      {z.name}
-                      {isHere ? ' (TÚ)' : ''}
-                      {z.clanTag ? ` [${z.clanTag}]` : ''}
-                    </span>
-                  </button>
-                );
-              })}
+                </svg>
+                {zones.map((z) => {
+                  const isHere = z.id === hereId;
+                  const isSelected = z.id === selectedZone.id;
+                  return (
+                    <button
+                      key={z.id}
+                      type="button"
+                      onClick={() => selectZone(z)}
+                      style={{ left: `${z.x ?? 50}%`, top: `${z.y ?? 50}%` }}
+                      className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
+                    >
+                      <span
+                        className={`h-3.5 w-3.5 rounded-full border border-zinc-950 shadow-md ${VIBE_COLORS[z.vibe]} ${
+                          isHere
+                            ? 'ring-4 ring-emerald-400/50'
+                            : isSelected
+                              ? 'ring-4 ring-sky-400/60'
+                              : ''
+                        }`}
+                      />
+                      <span className="mt-1 rounded bg-zinc-950/90 px-1.5 py-0.5 text-[10px] text-zinc-100 border border-zinc-800 whitespace-nowrap">
+                        {z.name}
+                        {isHere ? ' (TÚ)' : ''}
+                        {z.clanTag ? ` [${z.clanTag}]` : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 

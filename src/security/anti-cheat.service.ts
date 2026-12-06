@@ -27,6 +27,9 @@ export class AntiCheatService {
 
   private readonly STRIKE_WINDOW_MS = 60_000;
   private readonly MAX_STRIKES_BEFORE_KICK = 5;
+  private readonly MAX_COOLDOWN_ENTRIES = 5000;
+  private readonly COOLDOWN_PRUNE_AGE_MS = 10 * 60_000;
+  private readonly MAX_STRIKE_ENTRIES = 2000;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -66,6 +69,19 @@ export class AntiCheatService {
       throw new ForbiddenException(`${message} (${waitSec}s)`);
     }
 
+    if (this.cooldowns.size >= this.MAX_COOLDOWN_ENTRIES) {
+      const pruneCutoff = Math.max(cooldownMs, this.COOLDOWN_PRUNE_AGE_MS);
+      for (const [k, ts] of this.cooldowns.entries()) {
+        if (now - ts >= pruneCutoff) {
+          this.cooldowns.delete(k);
+        }
+      }
+      if (this.cooldowns.size >= this.MAX_COOLDOWN_ENTRIES) {
+        const oldest = this.cooldowns.keys().next();
+        if (!oldest.done) this.cooldowns.delete(oldest.value);
+      }
+    }
+    this.cooldowns.delete(mapKey);
     this.cooldowns.set(mapKey, now);
   }
 
@@ -92,6 +108,18 @@ export class AntiCheatService {
       (ts) => now - ts < this.STRIKE_WINDOW_MS,
     );
     recent.push(now);
+    if (this.strikeWindow.size >= this.MAX_STRIKE_ENTRIES) {
+      for (const [k, timestamps] of this.strikeWindow.entries()) {
+        if (timestamps.every((ts) => now - ts >= this.STRIKE_WINDOW_MS)) {
+          this.strikeWindow.delete(k);
+        }
+      }
+      if (this.strikeWindow.size >= this.MAX_STRIKE_ENTRIES) {
+        const oldest = this.strikeWindow.keys().next();
+        if (!oldest.done) this.strikeWindow.delete(oldest.value);
+      }
+    }
+    this.strikeWindow.delete(key);
     this.strikeWindow.set(key, recent);
 
     const strikesInWindow = recent.length;

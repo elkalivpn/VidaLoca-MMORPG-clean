@@ -1,6 +1,10 @@
 #include "VidaLocaCharacter.h"
+#include "AI/VidaLocaNpcCharacter.h"
+#include "AI/VidaLocaUrbanDirector.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -115,6 +119,7 @@ void AVidaLocaCharacter::SetSprinting(bool bEnable)
 
 void AVidaLocaCharacter::EquipGlock19()
 {
+	bIsReloading = false;
 	EquippedWeaponName = TEXT("Glock 19 Táctica");
 	EquippedWeaponType = TEXT("PISTOL");
 	WeaponDamage = 24;
@@ -126,6 +131,7 @@ void AVidaLocaCharacter::EquipGlock19()
 
 void AVidaLocaCharacter::EquipDesertEagle()
 {
+	bIsReloading = false;
 	EquippedWeaponName = TEXT("Desert Eagle Baño Oro");
 	EquippedWeaponType = TEXT("MAGNUM");
 	WeaponDamage = 48;
@@ -153,6 +159,24 @@ void AVidaLocaCharacter::SyncBackendWeaponByKeyword(const FString& Keyword)
 	}
 }
 
+void AVidaLocaCharacter::ReloadEquippedWeapon()
+{
+	if (bIsRemoteProxy || bIsReloading || CurrentAmmo >= MaxAmmo)
+	{
+		return;
+	}
+
+	bIsReloading = true;
+	ReloadCompletesSec = FPlatformTime::Seconds() + 1.1;
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(PC->GetHUD()))
+		{
+			HUD->PushNarrativeFeed(FString::Printf(TEXT("Recargando %s..."), *EquippedWeaponName));
+		}
+	}
+}
+
 void AVidaLocaCharacter::FireEquippedWeapon()
 {
 	if (bIsRemoteProxy || DrivingVehicle.IsValid())
@@ -161,20 +185,28 @@ void AVidaLocaCharacter::FireEquippedWeapon()
 	}
 
 	const double Now = FPlatformTime::Seconds();
+	if (bIsReloading)
+	{
+		if (Now < ReloadCompletesSec)
+		{
+			return;
+		}
+		bIsReloading = false;
+		CurrentAmmo = MaxAmmo;
+	}
+
+	if (CurrentAmmo <= 0)
+	{
+		ReloadEquippedWeapon();
+		return;
+	}
+
 	if (Now - LastFireTimeSec < static_cast<double>(WeaponCooldownSec))
 	{
 		return;
 	}
 	LastFireTimeSec = Now;
-
-	if (CurrentAmmo <= 0)
-	{
-		CurrentAmmo = MaxAmmo;
-	}
-	else
-	{
-		CurrentAmmo--;
-	}
+	CurrentAmmo = FMath::Max(0, CurrentAmmo - 1);
 
 	const FVector MuzzleLoc = (GetMesh() && GetMesh()->DoesSocketExist(WeaponSocketName))
 		? GetMesh()->GetSocketLocation(WeaponSocketName)
@@ -224,10 +256,34 @@ void AVidaLocaCharacter::FireEquippedWeapon()
 						}
 					}
 				}
+				else if (AVidaLocaNpcCharacter* TargetNpc = Cast<AVidaLocaNpcCharacter>(Hit.GetActor()))
+				{
+					TargetNpc->ApplyLocalDamage(static_cast<float>(WeaponDamage), this);
+					if (BloodImpactVfx)
+					{
+						UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), BloodImpactVfx, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
+					}
+					if (APlayerController* PC = Cast<APlayerController>(GetController()))
+					{
+						if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(PC->GetHUD()))
+						{
+							HUD->ShowHitMarker();
+						}
+					}
+				}
 				else if (SurfaceImpactVfx)
 				{
 					UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), SurfaceImpactVfx, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
 				}
+			}
+		}
+
+		if (UWorld* World = GetWorld())
+		{
+			for (TActorIterator<AVidaLocaUrbanDirector> It(World); It; ++It)
+			{
+				It->NotifyGunshot(MuzzleLoc, this);
+				break;
 			}
 		}
 

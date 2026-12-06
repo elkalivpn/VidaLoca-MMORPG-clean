@@ -136,10 +136,40 @@ export class FactionsService {
   private static readonly SUSPECT_IMMUNITY_MS = 5 * 60 * 1000;
   private static readonly PAIR_WINDOW_MS = 20 * 60 * 1000;
   private static readonly PAIR_MAX_ATTEMPTS = 3;
+  private static readonly MAX_CACHE_ENTRIES = 2000;
 
   private readonly lastInterceptionByAgent = new Map<string, number>();
   private readonly suspectImmunityUntil = new Map<string, number>();
   private readonly pairInterceptions = new Map<string, number[]>();
+
+  private pruneExpiredState(nowMs: number): void {
+    if (this.lastInterceptionByAgent.size > FactionsService.MAX_CACHE_ENTRIES) {
+      for (const [key, ts] of this.lastInterceptionByAgent.entries()) {
+        if (nowMs - ts >= FactionsService.AGENT_INTERCEPT_COOLDOWN_MS) {
+          this.lastInterceptionByAgent.delete(key);
+        }
+      }
+    }
+    if (this.suspectImmunityUntil.size > FactionsService.MAX_CACHE_ENTRIES) {
+      for (const [key, until] of this.suspectImmunityUntil.entries()) {
+        if (until <= nowMs) {
+          this.suspectImmunityUntil.delete(key);
+        }
+      }
+    }
+    if (this.pairInterceptions.size > FactionsService.MAX_CACHE_ENTRIES) {
+      for (const [key, timestamps] of this.pairInterceptions.entries()) {
+        const fresh = timestamps.filter(
+          (ts) => nowMs - ts < FactionsService.PAIR_WINDOW_MS,
+        );
+        if (fresh.length === 0) {
+          this.pairInterceptions.delete(key);
+        } else {
+          this.pairInterceptions.set(key, fresh);
+        }
+      }
+    }
+  }
 
   constructor(
     private prisma: PrismaService,
@@ -301,6 +331,7 @@ export class FactionsService {
       }
 
       const nowMs = now.getTime();
+      this.pruneExpiredState(nowMs);
       const pairKey = `${agent.id}:${suspect.id}`;
       const recentPairAttempts = (
         this.pairInterceptions.get(pairKey) ?? []

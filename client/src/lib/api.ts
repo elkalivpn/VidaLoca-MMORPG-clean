@@ -45,7 +45,71 @@ type ApiError = {
   error: string;
 };
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+let refreshInFlight: Promise<string | null> | null = null;
+
+function clearStoredSession(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem('accessToken');
+  localStorage.removeItem('refreshToken');
+  localStorage.removeItem('authUser');
+}
+
+async function tryRefreshAccessToken(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  if (refreshInFlight) return refreshInFlight;
+
+  const rt = localStorage.getItem('refreshToken');
+  if (!rt) return null;
+
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: rt }),
+      });
+      const raw: unknown = await res.json().catch(() => ({}));
+      const body = (raw && typeof raw === 'object' ? raw : {}) as
+        | ApiSuccess<{ accessToken?: string; refreshToken?: string }>
+        | { accessToken?: string; refreshToken?: string };
+
+      const payload =
+        'data' in body && 'success' in body && body.success === true
+          ? body.data
+          : (body as { accessToken?: string; refreshToken?: string });
+
+      if (!res.ok || !payload?.accessToken) {
+        clearStoredSession();
+        return null;
+      }
+
+      localStorage.setItem('accessToken', payload.accessToken);
+      if (payload.refreshToken) {
+        localStorage.setItem('refreshToken', payload.refreshToken);
+      }
+      return payload.accessToken;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
+const AUTH_NO_REFRESH_PATHS = new Set([
+  '/auth/login',
+  '/auth/register',
+  '/auth/guest',
+  '/auth/refresh',
+]);
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  retried = false,
+): Promise<T> {
   const token =
     typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
 
@@ -57,6 +121,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       ...options.headers,
     },
   });
+
+  if (res.status === 401 && !retried && !AUTH_NO_REFRESH_PATHS.has(path)) {
+    const newToken = await tryRefreshAccessToken();
+    if (newToken) {
+      return request<T>(path, options, true);
+    }
+    clearStoredSession();
+  }
 
   const raw: unknown = await res.json().catch(() => ({}));
   const body = (raw && typeof raw === 'object' ? raw : {}) as
@@ -123,6 +195,12 @@ export const api = {
     request<{ message: string }>('/auth/reset-password', {
       method: 'POST',
       body: JSON.stringify(data),
+    }),
+
+  deleteAccount: (password?: string) =>
+    request<{ deleted?: boolean; message?: string }>('/auth/account', {
+      method: 'DELETE',
+      body: JSON.stringify(password ? { password } : {}),
     }),
 
   me: () => request('/players/me'),
@@ -540,6 +618,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  casinoBlackjackActive: () =>
+    request<CasinoBlackjackResponse | null>('/casino/blackjack/active'),
   casinoBlackjackAction: (data: {
     handId: string;
     action: 'HIT' | 'STAND' | 'DOUBLE';

@@ -121,12 +121,7 @@ export class ClientManifestController {
           displayName: 'Barrio Gótico & Las Ramblas',
           atmospherePreset: 'midnight_haze',
           mapPath: '/Game/Maps/L_Barcelona_GoticoRamblas',
-          pois: [
-            'carterista',
-            'pelea_clandestina',
-            'reparto',
-            'huir_calor',
-          ],
+          pois: ['carterista', 'pelea_clandestina', 'reparto', 'huir_calor'],
         },
         {
           zoneId: 'ibiza_daltvila',

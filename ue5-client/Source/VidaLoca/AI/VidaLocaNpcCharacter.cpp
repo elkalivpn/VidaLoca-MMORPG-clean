@@ -1,6 +1,9 @@
 #include "VidaLocaNpcCharacter.h"
 #include "Components/CapsuleComponent.h"
+#include "Engine/DamageEvents.h"
+#include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 
 AVidaLocaNpcCharacter::AVidaLocaNpcCharacter()
 {
@@ -19,6 +22,8 @@ AVidaLocaNpcCharacter::AVidaLocaNpcCharacter()
 void AVidaLocaNpcCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	CurrentHealth = MaxHealth;
+	bIsDead = false;
 	PatrolAnchor = GetActorLocation();
 	ConfigureRole(Role);
 	PickNextPatrolGoal();
@@ -57,8 +62,13 @@ void AVidaLocaNpcCharacter::SetPursuitTarget(AActor* TargetActor)
 	}
 }
 
-void AVidaLocaNpcCharacter::AlertGunshot(const FVector& ShotOriginCm)
+void AVidaLocaNpcCharacter::AlertGunshot(const FVector& ShotOriginCm, AActor* InstigatorActor)
 {
+	if (bIsDead)
+	{
+		return;
+	}
+
 	const float Dist = FVector::Dist(GetActorLocation(), ShotOriginCm);
 	if (Role == EVidaLocaNpcRole::Civilian && Dist < 2800.0f)
 	{
@@ -71,14 +81,76 @@ void AVidaLocaNpcCharacter::AlertGunshot(const FVector& ShotOriginCm)
 
 	if (Role != EVidaLocaNpcRole::Civilian && Dist < 4500.0f)
 	{
-		BehaviorState = EVidaLocaNpcBehavior::Pursue;
+		AActor* ResolvedTarget = InstigatorActor;
+		if (!IsValid(ResolvedTarget))
+		{
+			if (UWorld* World = GetWorld())
+			{
+				if (APlayerController* PC = World->GetFirstPlayerController())
+				{
+					ResolvedTarget = PC->GetPawn();
+				}
+			}
+		}
+		if (IsValid(ResolvedTarget))
+		{
+			SetPursuitTarget(ResolvedTarget);
+		}
+		else
+		{
+			BehaviorState = EVidaLocaNpcBehavior::Pursue;
+		}
 		GetCharacterMovement()->MaxWalkSpeed = PursuitSprintSpeed;
+	}
+}
+
+float AVidaLocaNpcCharacter::TakeDamage(
+	float DamageAmount,
+	FDamageEvent const& DamageEvent,
+	AController* EventInstigator,
+	AActor* DamageCauser)
+{
+	const float ActualDamage = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	AActor* Attacker = DamageCauser ? DamageCauser : (EventInstigator ? EventInstigator->GetPawn() : nullptr);
+	ApplyLocalDamage(ActualDamage, Attacker);
+	return ActualDamage;
+}
+
+void AVidaLocaNpcCharacter::ApplyLocalDamage(float DamageAmount, AActor* DamageCauser)
+{
+	if (bIsDead || DamageAmount <= 0.0f)
+	{
+		return;
+	}
+
+	CurrentHealth = FMath::Max(0.0f, CurrentHealth - DamageAmount);
+	if (CurrentHealth <= 0.0f)
+	{
+		bIsDead = true;
+		Tags.Remove(TEXT("StreetTarget"));
+		GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		GetCharacterMovement()->DisableMovement();
+		SetLifeSpan(4.0f);
+		return;
+	}
+
+	if (Role == EVidaLocaNpcRole::Civilian)
+	{
+		AlertGunshot(DamageCauser ? DamageCauser->GetActorLocation() : GetActorLocation(), DamageCauser);
+	}
+	else if (IsValid(DamageCauser))
+	{
+		SetPursuitTarget(DamageCauser);
 	}
 }
 
 void AVidaLocaNpcCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (bIsDead)
+	{
+		return;
+	}
 
 	const double Now = FPlatformTime::Seconds();
 

@@ -723,5 +723,188 @@ describe('RealtimeGateway', () => {
       )?.[1];
       expect(snapshotPayload.players).toHaveLength(1);
     });
+
+    it('skips speed-delta violation on first player:move (lastMoveAt === 0) while still enforcing world bounds', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+
+      const antiCheatMock = {
+        isWithinWorldBounds: jest.fn(
+          (x: number, y: number, z: number) =>
+            Math.abs(x) <= 2500 && Math.abs(z) <= 2500 && y >= -20 && y <= 500,
+        ),
+        recordViolation: jest
+          .fn()
+          .mockResolvedValue({ strikesInWindow: 1, shouldDisconnect: false }),
+      };
+
+      const boundedModule = await Test.createTestingModule({
+        providers: [
+          RealtimeGateway,
+          { provide: JwtService, useValue: jwtService },
+          { provide: ConfigService, useValue: configService },
+          { provide: PrismaService, useValue: prisma },
+          { provide: 'AntiCheatService', useValue: antiCheatMock },
+        ],
+      })
+        .overrideProvider(RealtimeGateway)
+        .useFactory({
+          factory: () =>
+            new RealtimeGateway(
+              jwtService as any,
+              configService as any,
+              prisma as any,
+              antiCheatMock as any,
+            ),
+        })
+        .compile();
+
+      const boundedGateway =
+        boundedModule.get<RealtimeGateway>(RealtimeGateway);
+      jwtService.verify.mockReturnValue({ sub: 'user-bounds' });
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-bounds',
+        player: {
+          id: 'player-bounds',
+          displayName: 'BoundsTester',
+          locationId: 'madrid_centro',
+        },
+      });
+      const client = createMockSocket({ id: 'sock-bounds' });
+      await boundedGateway.handleConnection(client);
+
+      // Out-of-bounds on very first move is still blocked
+      expect(
+        boundedGateway.handlePlayerMove(client, {
+          x: 99999,
+          y: 0,
+          z: 0,
+          rotY: 0,
+        }),
+      ).toEqual({ ok: false, reason: 'out_of_bounds' });
+
+      // Valid spawn coords (> 60 units from 0,0,0) succeed on first move when lastMoveAt === 0
+      expect(
+        boundedGateway.handlePlayerMove(client, {
+          x: 350,
+          y: 0,
+          z: -400,
+          rotY: 0,
+          anim: 'idle',
+        }),
+      ).toEqual({ ok: true });
+
+      // Subsequent teleport (> 60 units/sec) after 100ms is rejected
+      jest.advanceTimersByTime(100);
+      expect(
+        boundedGateway.handlePlayerMove(client, {
+          x: 600,
+          y: 0,
+          z: -400,
+          rotY: 0,
+        }),
+      ).toEqual({
+        ok: false,
+        reason: 'speed_limit_exceeded',
+      });
+
+      await boundedGateway.onModuleDestroy();
+    });
+
+    it('enforces 60s per-victim PvP KO cooldown before awarding KO XP/Rep again', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+
+      const worldServiceMock = {
+        resolvePvpKnockout: jest.fn().mockResolvedValue({
+          lootEuros: 50,
+          attackerStats: {
+            level: 2,
+            xp: 150,
+            euros: 550,
+            reputation: 30,
+            heat: 20,
+            wantedLevel: 1,
+          },
+          targetRemainingEuros: 50,
+        }),
+      };
+
+      const pvpModule = await Test.createTestingModule({
+        providers: [
+          RealtimeGateway,
+          { provide: JwtService, useValue: jwtService },
+          { provide: ConfigService, useValue: configService },
+          { provide: PrismaService, useValue: prisma },
+          { provide: WorldService, useValue: worldServiceMock },
+        ],
+      }).compile();
+
+      const pvpGateway = pvpModule.get<RealtimeGateway>(RealtimeGateway);
+      pvpGateway.server = {
+        to: jest.fn().mockReturnValue({ emit: jest.fn() }),
+        emit: jest.fn(),
+      } as any;
+
+      jwtService.verify.mockReturnValue({ sub: 'user-att' });
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-att',
+        player: {
+          id: 'player-att',
+          displayName: 'El Rubio',
+          locationId: 'madrid_centro',
+        },
+      });
+      const attacker = createMockSocket({ id: 'sock-att' });
+      await pvpGateway.handleConnection(attacker);
+
+      jwtService.verify.mockReturnValue({ sub: 'user-tgt' });
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-tgt',
+        player: {
+          id: 'player-tgt',
+          displayName: 'El Cobra',
+          locationId: 'madrid_centro',
+        },
+      });
+      const target = createMockSocket({ id: 'sock-tgt' });
+      await pvpGateway.handleConnection(target);
+
+      (pvpGateway as any).presence.get('sock-tgt').hp = 10;
+      const ko1 = await pvpGateway.handleCombatPvpHit(attacker, {
+        targetPlayerId: 'player-tgt',
+        attackType: 'MELEE',
+      });
+      expect(ko1).toEqual(
+        expect.objectContaining({ ok: true, knockout: true }),
+      );
+      expect(worldServiceMock.resolvePvpKnockout).toHaveBeenCalledTimes(1);
+
+      // 10s later (< 60s): KO occurs visually, but resolvePvpKnockout is NOT called
+      jest.advanceTimersByTime(10_000);
+      (pvpGateway as any).presence.get('sock-tgt').hp = 10;
+      const ko2 = await pvpGateway.handleCombatPvpHit(attacker, {
+        targetPlayerId: 'player-tgt',
+        attackType: 'MELEE',
+      });
+      expect(ko2).toEqual(
+        expect.objectContaining({ ok: true, knockout: true, lootEuros: 0 }),
+      );
+      expect(worldServiceMock.resolvePvpKnockout).toHaveBeenCalledTimes(1);
+
+      // After 60s total: cooldown expired -> resolvePvpKnockout is called again
+      jest.advanceTimersByTime(51_000);
+      (pvpGateway as any).presence.get('sock-tgt').hp = 10;
+      const ko3 = await pvpGateway.handleCombatPvpHit(attacker, {
+        targetPlayerId: 'player-tgt',
+        attackType: 'MELEE',
+      });
+      expect(ko3).toEqual(
+        expect.objectContaining({ ok: true, knockout: true }),
+      );
+      expect(worldServiceMock.resolvePvpKnockout).toHaveBeenCalledTimes(2);
+
+      await pvpGateway.onModuleDestroy();
+    });
   });
 });

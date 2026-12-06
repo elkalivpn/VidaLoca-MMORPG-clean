@@ -124,7 +124,7 @@ async function ensureSchemaUpToDate() {
       "buyerId" TEXT,
       "templateId" TEXT NOT NULL,
       "quantity" INTEGER NOT NULL DEFAULT 1,
-      "priceEuros" DOUBLE PRECISION NOT NULL,
+      "priceEuros" NUMERIC(14, 2) NOT NULL,
       "status" "MarketListingStatus" NOT NULL DEFAULT 'ACTIVE',
       "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "soldAt" TIMESTAMP(3),

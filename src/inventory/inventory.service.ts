@@ -224,27 +224,47 @@ export class InventoryService {
       );
     }
 
-    const player = await this.prisma.player.findUnique({ where: { userId } });
+    return this.prisma.$transaction(async (tx) => {
+      const player = await tx.player.findUnique({ where: { userId } });
 
-    if (!player) {
-      throw new NotFoundException('Player not found');
-    }
+      if (!player) {
+        throw new NotFoundException('Player not found');
+      }
 
-    const item = await this.prisma.inventoryItem.findFirst({
-      where: { id: itemId, playerId: player.id },
-    });
+      if (typeof (tx as { $queryRaw?: unknown }).$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT id FROM public.inventory WHERE id = ${itemId} FOR UPDATE`;
+      }
 
-    if (!item) {
-      throw new NotFoundException('Item not found in inventory');
-    }
+      const item = await tx.inventoryItem.findFirst({
+        where: { id: itemId, playerId: player.id },
+      });
 
-    if (item.quantity <= quantity) {
-      return this.prisma.inventoryItem.delete({ where: { id: itemId } });
-    }
+      if (!item) {
+        throw new NotFoundException('Item not found in inventory');
+      }
 
-    return this.prisma.inventoryItem.update({
-      where: { id: itemId },
-      data: { quantity: { decrement: quantity } },
+      if (item.quantity <= quantity) {
+        await tx.inventoryItem.deleteMany({
+          where: { id: itemId, playerId: player.id },
+        });
+        return { ...item, quantity: 0 };
+      }
+
+      const updated = await tx.inventoryItem.updateMany({
+        where: {
+          id: itemId,
+          playerId: player.id,
+          quantity: { gte: quantity + 1 },
+        },
+        data: { quantity: { decrement: quantity } },
+      });
+      if (updated.count === 0) {
+        throw new BadRequestException('Concurrent inventory update, retry');
+      }
+
+      return tx.inventoryItem.findFirst({
+        where: { id: itemId, playerId: player.id },
+      });
     });
   }
 
@@ -316,29 +336,33 @@ export class InventoryService {
   }
 
   async useItem(userId: string, itemId: string) {
-    const player = await this.prisma.player.findUnique({ where: { userId } });
-    if (!player) {
-      throw new NotFoundException('Player not found');
-    }
-
-    const invItem = await this.prisma.inventoryItem.findFirst({
-      where: { id: itemId, playerId: player.id },
-      include: { template: true },
-    });
-    if (!invItem) {
-      throw new NotFoundException('Objeto no encontrado en tu inventario');
-    }
-
-    const type = invItem.template.type;
-    if (type !== ItemType.CONSUMABLE && type !== ItemType.SKILL_CARD) {
-      throw new BadRequestException(
-        'Solo los consumibles, gadgets y cartas de habilidad pueden usarse directamente',
-      );
-    }
-
-    const stats = (invItem.template.stats ?? {}) as Record<string, unknown>;
-
     return this.prisma.$transaction(async (tx) => {
+      const player = await tx.player.findUnique({ where: { userId } });
+      if (!player) {
+        throw new NotFoundException('Player not found');
+      }
+
+      if (typeof (tx as { $queryRaw?: unknown }).$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT id FROM public.inventory WHERE id = ${itemId} FOR UPDATE`;
+      }
+
+      const invItem = await tx.inventoryItem.findFirst({
+        where: { id: itemId, playerId: player.id },
+        include: { template: true },
+      });
+      if (!invItem) {
+        throw new NotFoundException('Objeto no encontrado en tu inventario');
+      }
+
+      const type = invItem.template.type;
+      if (type !== ItemType.CONSUMABLE && type !== ItemType.SKILL_CARD) {
+        throw new BadRequestException(
+          'Solo los consumibles, gadgets y cartas de habilidad pueden usarse directamente',
+        );
+      }
+
+      const stats = (invItem.template.stats ?? {}) as Record<string, unknown>;
+
       const dec = await tx.inventoryItem.updateMany({
         where: { id: invItem.id, playerId: player.id, quantity: { gte: 1 } },
         data: { quantity: { decrement: 1 } },

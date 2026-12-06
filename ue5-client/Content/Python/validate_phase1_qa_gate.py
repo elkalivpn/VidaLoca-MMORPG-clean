@@ -1,17 +1,42 @@
-"""UE 5.5 Phase 1 QA Gate Validator.
+"""UE 5.5 Multi-District QA Gate Validator.
 
-Verifies VERTICAL_SLICE_MADRID_HD.md rules inside Unreal Editor:
-1. Zero primitive placeholder meshes (/Engine/BasicShapes/*)
-2. Nanite enabled on imported StaticMeshes in /Game/Art/Madrid/
-3. Lumen GI + Reflections + VSM + TSR enabled in DefaultEngine.ini
-4. All 4 Madrid Centro POIs placed (movidas, garaje, piso_franco, comisaria)
-5. MetaHuman + Chaos Vehicle assets present for final Phase 1 sign-off
+Verifies VERTICAL_SLICE_MADRID_HD.md & Phase 3 Flagship District rules inside Unreal Editor:
+1. All 4 flagship district maps exist and load cleanly
+2. PlayerStart present in each district
+3. Walkable floor static mesh with active collision present in each district
+4. Zero primitive placeholder meshes (/Engine/BasicShapes/*)
+5. All required district POIs placed in each district
+6. Nanite enabled on imported StaticMeshes in each district's /Game/Art/<District>/
+7. Lumen GI + Reflections + VSM + TSR enabled in DefaultEngine.ini
+8. Wet asphalt material, MetaHuman, and Chaos Vehicle assets present
 """
 
 import os
 import unreal
 
-REQUIRED_POIS = {"movidas", "garaje", "piso_franco", "comisaria"}
+FLAGSHIP_DISTRICTS = [
+    {
+        "map_path": "/Game/Maps/L_MadridCentro_GranVia",
+        "art_dir": "/Game/Art/Madrid",
+        "required_pois": {"movidas", "garaje", "piso_franco", "comisaria"},
+    },
+    {
+        "map_path": "/Game/Maps/L_Marbella_PuertoBanus",
+        "art_dir": "/Game/Art/Marbella",
+        "required_pois": {"marina_vip", "concesionario_banus", "villa_franca", "control_banus"},
+    },
+    {
+        "map_path": "/Game/Maps/L_Barcelona_GoticoRamblas",
+        "art_dir": "/Game/Art/Barcelona",
+        "required_pois": {"ramblas_movidas", "puerto_bcn", "atico_gotico", "comisaria_bcn"},
+    },
+    {
+        "map_path": "/Game/Maps/L_Ibiza_MarinaBotafoch",
+        "art_dir": "/Game/Art/Ibiza",
+        "required_pois": {"club_botafoch", "muelle_ibiza", "villa_daltvila", "control_puerto"},
+    },
+]
+
 REQUIRED_RENDERER_FLAGS = [
     "r.DynamicGlobalIlluminationMethod=1",
     "r.ReflectionMethod=1",
@@ -20,6 +45,7 @@ REQUIRED_RENDERER_FLAGS = [
 ]
 REQUIRED_CONTENT_ASSETS = [
     "/Game/Art/Materials/M_WetAsphalt_Madrid",
+    "/Game/Art/Materials/MI_WetAsphalt_GranVia",
     "/Game/Art/Vehicles/BP_SportsCoupe",
     "/Game/Art/Vehicles/BP_PoliceCruiser",
 ]
@@ -36,23 +62,50 @@ def check_no_primitive_placeholders() -> list:
     return violations
 
 
-def check_required_pois() -> set:
+def check_player_start() -> bool:
+    actor_subsys = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    for actor in actor_subsys.get_all_level_actors():
+        if isinstance(actor, unreal.PlayerStart):
+            return True
+    return False
+
+
+def check_walkable_floor_collision() -> bool:
+    actor_subsys = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    for actor in actor_subsys.get_all_level_actors():
+        for comp in actor.get_components_by_class(unreal.StaticMeshComponent):
+            mesh = comp.get_editor_property("static_mesh")
+            if not mesh:
+                continue
+            collision_enabled = comp.get_collision_enabled()
+            if collision_enabled not in (
+                unreal.CollisionEnabled.QUERY_AND_PHYSICS,
+                unreal.CollisionEnabled.PHYSICS_ONLY,
+            ):
+                continue
+            _, extent = actor.get_actor_bounds(False)
+            if extent.x >= 2000.0 and extent.y >= 2000.0:
+                return True
+    return False
+
+
+def check_required_pois(required_pois: set) -> list:
     found = set()
     actor_subsys = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     poi_class = unreal.load_class(None, "/Script/VidaLoca.VidaLocaPoiActor")
     if not poi_class:
-        return REQUIRED_POIS.copy()
+        return sorted(required_pois)
     for actor in actor_subsys.get_all_level_actors():
         if actor.is_a(poi_class):
             found.add(actor.get_editor_property("PoiId"))
-    return REQUIRED_POIS - found
+    return sorted(required_pois - found)
 
 
-def check_nanite_meshes() -> list:
+def check_nanite_meshes(art_dir: str) -> list:
     non_nanite = []
-    if not unreal.EditorAssetLibrary.does_directory_exist("/Game/Art/Madrid"):
-        return ["MISSING_DIR:/Game/Art/Madrid"]
-    for asset_path in unreal.EditorAssetLibrary.list_assets("/Game/Art/Madrid", recursive=True):
+    if not unreal.EditorAssetLibrary.does_directory_exist(art_dir):
+        return [f"MISSING_DIR:{art_dir}"]
+    for asset_path in unreal.EditorAssetLibrary.list_assets(art_dir, recursive=True):
         asset = unreal.EditorAssetLibrary.load_asset(asset_path)
         if isinstance(asset, unreal.StaticMesh):
             if not asset.get_editor_property("nanite_settings").enabled:
@@ -77,26 +130,53 @@ def check_required_assets() -> list:
     return missing
 
 
-def main() -> None:
+def validate_district(cfg: dict) -> dict:
+    map_path = cfg["map_path"]
+    if not unreal.EditorAssetLibrary.does_asset_exist(map_path):
+        return {"missing_map": True}
+
+    level_subsys = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    level_subsys.load_level(map_path)
+
+    issues = {}
+    if not check_player_start():
+        issues["missing_player_start"] = True
+    if not check_walkable_floor_collision():
+        issues["missing_walkable_floor_collision"] = True
+
     placeholder_violations = check_no_primitive_placeholders()
-    missing_pois = check_required_pois()
-    non_nanite = check_nanite_meshes()
-    missing_flags = check_renderer_ini()
-    missing_assets = check_required_assets()
+    if placeholder_violations:
+        issues["placeholder_violations"] = placeholder_violations
+
+    missing_pois = check_required_pois(cfg["required_pois"])
+    if missing_pois:
+        issues["missing_pois"] = missing_pois
+
+    non_nanite = check_nanite_meshes(cfg["art_dir"])
+    if non_nanite:
+        issues["non_nanite_meshes"] = non_nanite
+
+    return issues
+
+
+def main() -> None:
+    district_issues = {}
+    for cfg in FLAGSHIP_DISTRICTS:
+        issues = validate_district(cfg)
+        if issues:
+            district_issues[cfg["map_path"]] = issues
 
     report = {
-        "placeholder_violations": placeholder_violations,
-        "missing_pois": sorted(missing_pois),
-        "non_nanite_meshes": non_nanite,
-        "missing_renderer_flags": missing_flags,
-        "missing_art_assets": missing_assets,
+        "district_issues": district_issues,
+        "missing_renderer_flags": check_renderer_ini(),
+        "missing_art_assets": check_required_assets(),
     }
 
-    unreal.log(f"[VidaLoca Phase 1 QA Gate] Report: {report}")
+    unreal.log(f"[VidaLoca QA Gate] Report: {report}")
     if any(report.values()):
-        unreal.log_warning("[VidaLoca Phase 1 QA Gate] INCOMPLETE — resolve listed items before Phase 2.")
+        unreal.log_warning("[VidaLoca QA Gate] INCOMPLETE — resolve listed items across flagship districts.")
     else:
-        unreal.log("[VidaLoca Phase 1 QA Gate] PASS — ready for 1080p 60 FPS visual capture & Phase 2.")
+        unreal.log("[VidaLoca QA Gate] PASS — all 4 flagship districts, PlayerStart, collision, and art ready.")
 
 
 if __name__ == "__main__":

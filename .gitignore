@@ -60,4 +60,13 @@ temp/
 
 # Misc
 *.pem
+*.jks
+*.keystore
+!ue5-client/Build/
+ue5-client/Build/*
+!ue5-client/Build/Android/
+ue5-client/Build/Android/*
+!ue5-client/Build/Android/res/
+!ue5-client/Build/Android/res/**
+ue5-client/Build/Android/SigningConfig.xml
 .vercel

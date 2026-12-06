@@ -32,6 +32,7 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, class AController* EventInstigator, AActor* DamageCauser) override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|AI")
 	EVidaLocaNpcRole Role = EVidaLocaNpcRole::Civilian;
@@ -48,14 +49,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|AI")
 	float EngageRangeCm = 1100.0f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|AI")
+	float MaxHealth = 100.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|AI")
+	float CurrentHealth = 100.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|AI")
+	bool bIsDead = false;
+
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|AI")
 	void ConfigureRole(EVidaLocaNpcRole InRole);
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|AI")
-	void AlertGunshot(const FVector& ShotOriginCm);
+	void AlertGunshot(const FVector& ShotOriginCm, AActor* InstigatorActor = nullptr);
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|AI")
 	void SetPursuitTarget(AActor* TargetActor);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|AI")
+	void ApplyLocalDamage(float DamageAmount, AActor* DamageCauser = nullptr);
 
 private:
 	TWeakObjectPtr<AActor> PursuitTarget;

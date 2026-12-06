@@ -222,7 +222,24 @@ const POIS: DistrictPoi[] = [
   },
 ];
 
-type AABB = { minX: number; maxX: number; minZ: number; maxZ: number };
+type AABB = { minX: number; maxX: number; minZ: number; maxZ: number; h: number };
+
+type QualityTier = 'high' | 'medium' | 'low';
+
+const QUALITY_LABELS: Record<QualityTier, string> = {
+  high: 'Alto',
+  medium: 'Medio',
+  low: 'Bajo',
+};
+
+const PORT_ZONES = new Set([
+  'puerto_banus',
+  'vigo_puerto',
+  'palma_paseo',
+  'ibiza_daltvila',
+  'lanzarote_arrecife',
+  'valencia_puerto',
+]);
 
 type AvatarRig = {
   group: THREE.Group;
@@ -1294,6 +1311,16 @@ export default function District3D({
   const stickBaseRef = useRef<HTMLDivElement | null>(null);
 
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [qualityTier, setQualityTier] = useState<QualityTier>(() => {
+    if (
+      typeof navigator !== 'undefined' &&
+      (navigator.hardwareConcurrency ?? 4) < 4
+    ) {
+      return 'medium';
+    }
+    return 'high';
+  });
   const [nearbyPoi, setNearbyPoi] = useState<DistrictPoi | null>(null);
   const [activePoi, setActivePoi] = useState<DistrictPoi | null>(null);
   const [remoteCount, setRemoteCount] = useState(0);
@@ -1331,6 +1358,8 @@ export default function District3D({
   const driftTouchRef = useRef(false);
   const inVehicleRef = useRef(false);
   const rainEnabledRef = useRef(rainEnabled);
+  const qualityTierRef = useRef<QualityTier>(qualityTier);
+  const applyQualityFnRef = useRef<((tier: QualityTier) => void) | null>(null);
   const toggleVehicleFnRef = useRef<(() => void) | null>(null);
   const triggerPulseFnRef = useRef<(() => void) | null>(null);
   const triggerMeleeFnRef = useRef<(() => void) | null>(null);
@@ -1411,6 +1440,11 @@ export default function District3D({
   useEffect(() => {
     rainEnabledRef.current = rainEnabled;
   }, [rainEnabled]);
+
+  useEffect(() => {
+    qualityTierRef.current = qualityTier;
+    applyQualityFnRef.current?.(qualityTier);
+  }, [qualityTier]);
 
   useEffect(() => {
     setRainEnabled(vibe === 'street' || vibe === 'nightlife');
@@ -1496,6 +1530,12 @@ export default function District3D({
     });
   }, []);
 
+  const cycleQualityTier = useCallback(() => {
+    setQualityTier((prev) =>
+      prev === 'high' ? 'medium' : prev === 'medium' ? 'low' : 'high',
+    );
+  }, []);
+
   const handleToggleVehicle = useCallback(() => {
     toggleVehicleFnRef.current?.();
   }, []);
@@ -1561,16 +1601,70 @@ export default function District3D({
     }
 
     setWebglError(null);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const initialTier = qualityTierRef.current;
+    renderer.setPixelRatio(
+      initialTier === 'low'
+        ? 1
+        : initialTier === 'medium'
+          ? Math.min(window.devicePixelRatio || 1, 1.5)
+          : Math.min(window.devicePixelRatio || 1, 2),
+    );
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
+    renderer.shadowMap.enabled = initialTier !== 'low';
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(theme.sky);
     scene.fog = new THREE.FogExp2(theme.sky, theme.fogDensity);
+
+    // Lightweight procedural PMREM environment map tinted to sky/neon palette
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    pmremGenerator.compileEquirectangularShader();
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(theme.sky);
+    const envDome = new THREE.Mesh(
+      new THREE.SphereGeometry(24, 18, 12),
+      new THREE.MeshBasicMaterial({ color: theme.sky, side: THREE.BackSide }),
+    );
+    envScene.add(envDome);
+    const envHorizon = new THREE.Mesh(
+      new THREE.CylinderGeometry(20, 20, 4.5, 24, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: theme.accentSecondary,
+        side: THREE.BackSide,
+        transparent: true,
+        opacity: 0.45,
+      }),
+    );
+    envHorizon.position.y = -1;
+    envScene.add(envHorizon);
+    const envNeonA = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 4),
+      new THREE.MeshBasicMaterial({
+        color: theme.accent,
+        side: THREE.DoubleSide,
+      }),
+    );
+    envNeonA.position.set(0, 6, -15);
+    envScene.add(envNeonA);
+    const envNeonB = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 4),
+      new THREE.MeshBasicMaterial({
+        color: theme.lampColor,
+        side: THREE.DoubleSide,
+      }),
+    );
+    envNeonB.position.set(12, 5, 10);
+    envNeonB.rotation.y = -Math.PI / 3;
+    envScene.add(envNeonB);
+    const envRT = pmremGenerator.fromScene(envScene, 0.04);
+    disposeObject3D(envScene);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.85;
 
     const camera = new THREE.PerspectiveCamera(
       58,
@@ -1588,8 +1682,17 @@ export default function District3D({
     );
     scene.add(hemi);
 
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.75);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
     dirLight.position.set(18, 32, 16);
+    dirLight.castShadow = initialTier !== 'low';
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 90;
+    dirLight.shadow.camera.left = -46;
+    dirLight.shadow.camera.right = 46;
+    dirLight.shadow.camera.top = 46;
+    dirLight.shadow.camera.bottom = -46;
+    dirLight.shadow.bias = -0.0005;
     scene.add(dirLight);
 
     // Ground
@@ -1601,9 +1704,10 @@ export default function District3D({
     });
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
     scene.add(ground);
 
-    // Streets (crossroads + perimeter ring)
+    // Streets (segmented arms eliminate intersection z-fighting)
     const asphaltMat = new THREE.MeshStandardMaterial({
       color: theme.asphalt,
       roughness: rainEnabledRef.current ? 0.22 : 0.85,
@@ -1611,13 +1715,27 @@ export default function District3D({
     });
     const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(11, 92), asphaltMat);
     roadNS.rotation.x = -Math.PI / 2;
-    roadNS.position.y = 0.01;
+    roadNS.position.y = 0.015;
+    roadNS.receiveShadow = true;
     scene.add(roadNS);
 
-    const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(92, 11), asphaltMat);
-    roadEW.rotation.x = -Math.PI / 2;
-    roadEW.position.y = 0.012;
-    scene.add(roadEW);
+    const roadEWWest = new THREE.Mesh(
+      new THREE.PlaneGeometry(40.5, 11),
+      asphaltMat,
+    );
+    roadEWWest.rotation.x = -Math.PI / 2;
+    roadEWWest.position.set(-25.75, 0.015, 0);
+    roadEWWest.receiveShadow = true;
+    scene.add(roadEWWest);
+
+    const roadEWEast = new THREE.Mesh(
+      new THREE.PlaneGeometry(40.5, 11),
+      asphaltMat,
+    );
+    roadEWEast.rotation.x = -Math.PI / 2;
+    roadEWEast.position.set(25.75, 0.015, 0);
+    roadEWEast.receiveShadow = true;
+    scene.add(roadEWEast);
 
     // Dashed road markings
     const dashMat = new THREE.MeshBasicMaterial({
@@ -1631,12 +1749,12 @@ export default function District3D({
       if (Math.abs(i) < 7) continue;
       const d1 = new THREE.Mesh(dashGeoNS, dashMat);
       d1.rotation.x = -Math.PI / 2;
-      d1.position.set(0, 0.02, i);
+      d1.position.set(0, 0.025, i);
       scene.add(d1);
 
       const d2 = new THREE.Mesh(dashGeoEW, dashMat);
       d2.rotation.x = -Math.PI / 2;
-      d2.position.set(i, 0.02, 0);
+      d2.position.set(i, 0.025, 0);
       scene.add(d2);
     }
 
@@ -1657,16 +1775,157 @@ export default function District3D({
         sidewalkMat,
       );
       pad.position.set(qx, 0.08, qz);
+      pad.receiveShadow = true;
       scene.add(pad);
+    }
+
+    // District Diversity & Architectural Landmarks
+    const zoneId = locationIdRef.current;
+    const isPortZone = PORT_ZONES.has(zoneId);
+    const isIndustrialZone = vibe === 'industrial' || zoneId === 'bilbao_casco';
+    const isBusinessZone = vibe === 'business';
+    const isStreetZone = vibe === 'street';
+
+    let coastalWaterMesh: THREE.Mesh | null = null;
+    let coastalWaterMat: THREE.MeshStandardMaterial | null = null;
+
+    if (isPortZone) {
+      // Coastal seawall promenade + animated reflective harbor water + marina pier & yacht
+      const seawallMat = new THREE.MeshStandardMaterial({
+        color: 0x3f3f46,
+        roughness: 0.8,
+        metalness: 0.1,
+      });
+      const seawall = new THREE.Mesh(
+        new THREE.BoxGeometry(110, 0.5, 2.2),
+        seawallMat,
+      );
+      seawall.position.set(0, 0.25, -43.5);
+      seawall.receiveShadow = true;
+      scene.add(seawall);
+
+      coastalWaterMat = new THREE.MeshStandardMaterial({
+        color: 0x0c4a6e,
+        roughness: 0.12,
+        metalness: 0.88,
+      });
+      coastalWaterMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(150, 64),
+        coastalWaterMat,
+      );
+      coastalWaterMesh.rotation.x = -Math.PI / 2;
+      coastalWaterMesh.position.set(0, -0.06, -76);
+      coastalWaterMesh.receiveShadow = true;
+      scene.add(coastalWaterMesh);
+
+      const pierMat = new THREE.MeshStandardMaterial({
+        color: 0x78350f,
+        roughness: 0.85,
+      });
+      const pierDeck = new THREE.Mesh(
+        new THREE.BoxGeometry(6.8, 0.26, 15.5),
+        pierMat,
+      );
+      pierDeck.position.set(0, 0.36, -51.5);
+      pierDeck.castShadow = true;
+      pierDeck.receiveShadow = true;
+      scene.add(pierDeck);
+
+      const bollardMat = new THREE.MeshStandardMaterial({
+        color: 0xd4d4d8,
+        metalness: 0.8,
+        roughness: 0.25,
+      });
+      for (const bz of [-46.5, -51.5, -56.5]) {
+        for (const bx of [-2.9, 2.9]) {
+          const bollard = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.14, 0.18, 0.5, 8),
+            bollardMat,
+          );
+          bollard.position.set(bx, 0.65, bz);
+          scene.add(bollard);
+        }
+      }
+
+      const yachtHull = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 1.15, 11.5),
+        new THREE.MeshStandardMaterial({
+          color: 0xf8fafc,
+          metalness: 0.65,
+          roughness: 0.2,
+        }),
+      );
+      yachtHull.position.set(7.8, 0.48, -53);
+      const yachtCabin = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 0.85, 5.4),
+        new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          metalness: 0.9,
+          roughness: 0.12,
+        }),
+      );
+      yachtCabin.position.set(7.8, 1.38, -53.5);
+      scene.add(yachtHull, yachtCabin);
+
+      const harborBeacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.35, 10, 10),
+        new THREE.MeshBasicMaterial({ color: theme.accent }),
+      );
+      harborBeacon.position.set(0, 1.6, -58.5);
+      scene.add(harborBeacon);
+    }
+
+    if (isStreetZone) {
+      // Warm historic plaza stone arches at the 4 central avenue corners
+      const archStoneMat = new THREE.MeshStandardMaterial({
+        color: 0x7c5838,
+        roughness: 0.88,
+        metalness: 0.05,
+      });
+      const lanternMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+      const archCorners: Array<[number, number, number]> = [
+        [-8.5, -8.5, 0],
+        [8.5, -8.5, 0],
+        [-8.5, 8.5, Math.PI / 2],
+        [8.5, 8.5, Math.PI / 2],
+      ];
+      for (const [ax, az, rotY] of archCorners) {
+        const arch = new THREE.Group();
+        arch.position.set(ax, 0.16, az);
+        arch.rotation.y = rotY;
+        const pL = new THREE.Mesh(
+          new THREE.BoxGeometry(0.75, 4.4, 0.75),
+          archStoneMat,
+        );
+        pL.position.set(-1.65, 2.2, 0);
+        const pR = pL.clone();
+        pR.position.x = 1.65;
+        const lintel = new THREE.Mesh(
+          new THREE.BoxGeometry(4.3, 0.75, 0.85),
+          archStoneMat,
+        );
+        lintel.position.set(0, 4.55, 0);
+        const lantern = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22, 8, 8),
+          lanternMat,
+        );
+        lantern.position.set(0, 3.95, 0);
+        arch.add(pL, pR, lintel, lantern);
+        scene.add(arch);
+      }
     }
 
     // Procedural Buildings with collision AABBs
     const windowTex = createWindowTexture(theme.windowLit, theme.windowDim);
     const buildingMat = new THREE.MeshStandardMaterial({
-      color: theme.buildingBase,
+      color: isBusinessZone
+        ? 0x1e3a5f
+        : isStreetZone
+          ? 0x5c3d2e
+          : theme.buildingBase,
       map: windowTex,
-      roughness: 0.65,
-      metalness: 0.2,
+      roughness: isBusinessZone ? 0.18 : isStreetZone ? 0.84 : 0.65,
+      metalness: isBusinessZone ? 0.82 : isStreetZone ? 0.05 : 0.2,
     });
     const neonStripMat = new THREE.MeshBasicMaterial({
       color: theme.accent,
@@ -1704,28 +1963,104 @@ export default function District3D({
 
     for (let i = 0; i < buildingSpecs.length; i++) {
       const b = buildingSpecs[i];
+      const effectiveH = isBusinessZone
+        ? Math.round(b.h * 1.25)
+        : isIndustrialZone && i % 2 === 1
+          ? Math.max(8, Math.round(b.h * 0.55))
+          : b.h;
+      const effectiveW =
+        isIndustrialZone && i % 2 === 1 ? b.w + 1.5 : b.w;
       const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(b.w, b.h, b.d),
+        new THREE.BoxGeometry(effectiveW, effectiveH, b.d),
         buildingMat,
       );
-      mesh.position.set(b.x, b.h / 2 + 0.16, b.z);
+      mesh.position.set(b.x, effectiveH / 2 + 0.16, b.z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       scene.add(mesh);
 
       if (b.neon) {
         const strip = new THREE.Mesh(
-          new THREE.BoxGeometry(b.w + 0.2, 0.25, b.d + 0.2),
+          new THREE.BoxGeometry(effectiveW + 0.2, 0.25, b.d + 0.2),
           i % 2 === 0 ? neonStripMat : neonAltMat,
         );
-        strip.position.set(b.x, b.h - 0.5, b.z);
+        strip.position.set(b.x, effectiveH - 0.5, b.z);
         scene.add(strip);
       }
 
+      if (isBusinessZone && i % 3 === 0) {
+        const spire = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.12, 0.22, 4.5, 8),
+          neonAltMat,
+        );
+        spire.position.set(b.x, effectiveH + 2.4, b.z);
+        scene.add(spire);
+      }
+
+      if (isStreetZone) {
+        const cornice = new THREE.Mesh(
+          new THREE.BoxGeometry(effectiveW + 0.4, 0.45, b.d + 0.4),
+          new THREE.MeshStandardMaterial({
+            color: 0xa16207,
+            roughness: 0.85,
+          }),
+        );
+        cornice.position.set(b.x, effectiveH + 0.18, b.z);
+        scene.add(cornice);
+      }
+
       buildingAABBs.push({
-        minX: b.x - b.w / 2 - 0.65,
-        maxX: b.x + b.w / 2 + 0.65,
+        minX: b.x - effectiveW / 2 - 0.65,
+        maxX: b.x + effectiveW / 2 + 0.65,
         minZ: b.z - b.d / 2 - 0.65,
         maxZ: b.z + b.d / 2 + 0.65,
+        h: effectiveH + 0.16,
       });
+    }
+
+    if (isIndustrialZone) {
+      // Industrial gantry cranes & hazard cargo bays
+      const craneSteelMat = new THREE.MeshStandardMaterial({
+        color: 0xeab308,
+        metalness: 0.65,
+        roughness: 0.35,
+      });
+      const containerMat = new THREE.MeshStandardMaterial({
+        color: 0x0f766e,
+        metalness: 0.5,
+        roughness: 0.45,
+      });
+      for (const [cx, cz, rot] of [
+        [-28, -28, 0.35],
+        [28, 28, -2.5],
+      ] as Array<[number, number, number]>) {
+        const crane = new THREE.Group();
+        crane.position.set(cx, 0.16, cz);
+        crane.rotation.y = rot;
+        const mast = new THREE.Mesh(
+          new THREE.BoxGeometry(1.1, 24, 1.1),
+          craneSteelMat,
+        );
+        mast.position.y = 12;
+        mast.castShadow = true;
+        const jib = new THREE.Mesh(
+          new THREE.BoxGeometry(1.0, 1.0, 14),
+          craneSteelMat,
+        );
+        jib.position.set(0, 23.5, 4);
+        const cable = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.06, 0.06, 6, 6),
+          craneSteelMat,
+        );
+        cable.position.set(0, 20, 8.5);
+        const cargo = new THREE.Mesh(
+          new THREE.BoxGeometry(2.6, 2.4, 5.2),
+          containerMat,
+        );
+        cargo.position.set(0, 16, 8.5);
+        crane.add(mast, jib, cable, cargo);
+        scene.add(crane);
+      }
     }
 
     // Streetlamps along main avenues
@@ -1825,13 +2160,23 @@ export default function District3D({
     const initialApp = appearanceRef.current;
     lastBuiltKeyRef.current = initialApp?.appearanceKey;
 
+    const enableCastShadows = (root: THREE.Object3D) => {
+      root.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          obj.castShadow = true;
+        }
+      });
+    };
+
     let localRig = buildLocalAvatar(initialApp);
+    enableCastShadows(localRig.group);
     localRig.group.position.set(initialPose.px, 0, initialPose.pz);
     localRig.group.rotation.y = initialPose.pRotY;
     localRig.group.visible = !initialPose.inVehicle;
     scene.add(localRig.group);
 
     let carRig = buildLocalVehicle(initialApp);
+    enableCastShadows(carRig.group);
     carRig.group.position.set(initialPose.cx, 0, initialPose.cz);
     carRig.group.rotation.y = initialPose.cHeading;
     carRig.headlightGlow.intensity = initialPose.inVehicle ? 10 : 0;
@@ -1845,7 +2190,15 @@ export default function District3D({
     let carHeading = initialPose.cHeading;
     let carRoll = 0;
     let carPitch = 0;
-    let lastHudSync = 0;
+    let lastDrivingHudSync = 0;
+    let lastVitalHudSync = 0;
+    let lastSyncedSpeed = -1;
+    let lastSyncedDrifting = false;
+    let lastSyncedDriftPts = -1;
+    let lastSyncedHp = 100;
+    let lastSyncedArmor = 40;
+    let lastSyncedAdrenaline = 0;
+    let lastSyncedHitFlash = 0;
 
     rebuildLocalRigsFnRef.current = () => {
       const nextApp = appearanceRef.current;
@@ -1858,6 +2211,7 @@ export default function District3D({
       scene.remove(localRig.group);
       disposeObject3D(localRig.group);
       localRig = buildLocalAvatar(nextApp);
+      enableCastShadows(localRig.group);
       localRig.group.position.copy(pPos);
       localRig.group.rotation.y = pRotY;
       localRig.group.visible = !wasInCar;
@@ -1866,6 +2220,7 @@ export default function District3D({
       scene.remove(carRig.group);
       disposeObject3D(carRig.group);
       carRig = buildLocalVehicle(nextApp);
+      enableCastShadows(carRig.group);
       carRig.group.position.copy(cPos);
       carRig.group.rotation.y = cRotY;
       carRig.headlightGlow.intensity = wasInCar ? 10 : 0;
@@ -1932,7 +2287,7 @@ export default function District3D({
       const m = skidPool[skidCursor];
       skidCursor = (skidCursor + 1) % skidPool.length;
       m.visible = true;
-      m.position.set(wx, 0.024, wz);
+      m.position.set(wx, 0.03, wz);
       m.rotation.set(-Math.PI / 2, heading, 0);
     };
 
@@ -2082,7 +2437,7 @@ export default function District3D({
       const m = bloodDecalPool[bloodDecalCursor];
       bloodDecalCursor = (bloodDecalCursor + 1) % bloodDecalPool.length;
       m.visible = true;
-      m.position.set(wx, 0.027, wz);
+      m.position.set(wx, 0.032, wz);
       m.rotation.z = Math.random() * Math.PI * 2;
       m.scale.setScalar(scale * (0.75 + Math.random() * 0.55));
     };
@@ -2274,6 +2629,7 @@ export default function District3D({
         g.position.set(spec.startCoord, 0, spec.laneCoord);
         g.rotation.y = spec.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       }
+      enableCastShadows(g);
       scene.add(g);
       return {
         group: g,
@@ -2586,26 +2942,73 @@ export default function District3D({
       ? onSubscribeCombatShotRef.current(renderRemoteShot)
       : undefined;
 
+    const applyQuality = (tier: QualityTier) => {
+      const targetPR =
+        tier === 'low'
+          ? 1
+          : tier === 'medium'
+            ? Math.min(window.devicePixelRatio || 1, 1.5)
+            : Math.min(window.devicePixelRatio || 1, 2);
+      renderer.setPixelRatio(targetPR);
+      renderer.shadowMap.enabled = tier !== 'low';
+      dirLight.castShadow = tier !== 'low';
+
+      const activeRain =
+        tier === 'low' ? 100 : tier === 'medium' ? 220 : RAIN_COUNT;
+      rainGeo.setDrawRange(0, activeRain * 2);
+
+      const maxPeds = tier === 'low' ? 2 : tier === 'medium' ? 4 : pedestrians.length;
+      pedestrians.forEach((ped, idx) => {
+        ped.rig.group.visible = idx < maxPeds;
+      });
+
+      const maxCars = tier === 'low' ? 2 : tier === 'medium' ? 3 : trafficCars.length;
+      trafficCars.forEach((car, idx) => {
+        car.group.visible = idx < maxCars;
+      });
+    };
+    applyQualityFnRef.current = applyQuality;
+    applyQuality(initialTier);
+
     const toggleVehicleMode = () => {
       if (inVehicleRef.current) {
-        // Exit vehicle
+        // Exit vehicle — validate safe position outside any building AABB
         inVehicleRef.current = false;
         setInVehicle(false);
         setSpeedKmh(0);
         setIsDrifting(false);
         carRig.headlightGlow.intensity = 0;
         carRig.group.position.y = 0;
-        const exitX = THREE.MathUtils.clamp(
-          carRig.group.position.x - Math.cos(carHeading) * 1.9,
-          -WORLD_LIMIT,
-          WORLD_LIMIT,
-        );
-        const exitZ = THREE.MathUtils.clamp(
-          carRig.group.position.z + Math.sin(carHeading) * 1.9,
-          -WORLD_LIMIT,
-          WORLD_LIMIT,
-        );
-        localRig.group.position.set(exitX, 0, exitZ);
+        const cx = carRig.group.position.x;
+        const cz = carRig.group.position.z;
+        const candidates: Array<[number, number]> = [
+          [cx - Math.cos(carHeading) * 1.9, cz + Math.sin(carHeading) * 1.9],
+          [cx + Math.cos(carHeading) * 1.9, cz - Math.sin(carHeading) * 1.9],
+          [cx - Math.sin(carHeading) * 2.5, cz - Math.cos(carHeading) * 2.5],
+          [cx + Math.sin(carHeading) * 2.5, cz + Math.cos(carHeading) * 2.5],
+          [cx, cz],
+          [0, 2],
+        ];
+        let safeX = 0;
+        let safeZ = 2;
+        for (const [candX, candZ] of candidates) {
+          const clampedX = THREE.MathUtils.clamp(
+            candX,
+            -WORLD_LIMIT,
+            WORLD_LIMIT,
+          );
+          const clampedZ = THREE.MathUtils.clamp(
+            candZ,
+            -WORLD_LIMIT,
+            WORLD_LIMIT,
+          );
+          if (!collidesWithBuilding(clampedX, clampedZ, 0)) {
+            safeX = clampedX;
+            safeZ = clampedZ;
+            break;
+          }
+        }
+        localRig.group.position.set(safeX, 0, safeZ);
         localRig.group.visible = true;
       } else {
         // Enter vehicle (if far, summon smoothly near player)
@@ -2991,6 +3394,10 @@ export default function District3D({
     let wasMoving = false;
     let lastRadarDraw = 0;
     let lastCountSync = 0;
+    const loopStartTime = performance.now();
+    let fpsWindowStart = loopStartTime;
+    let fpsFrameCount = 0;
+    let lowFpsStrikes = 0;
     let prevGpVehicle = false;
     let prevGpPulse = false;
     let prevGpInteract = false;
@@ -3000,8 +3407,9 @@ export default function District3D({
     const desiredCamPos = new THREE.Vector3();
     const lookAtPos = new THREE.Vector3();
 
-    const collidesWithBuilding = (nx: number, nz: number) => {
+    const collidesWithBuilding = (nx: number, nz: number, entityY = 0) => {
       for (const b of buildingAABBs) {
+        if (entityY >= b.h) continue;
         if (nx >= b.minX && nx <= b.maxX && nz >= b.minZ && nz <= b.maxZ) {
           return true;
         }
@@ -3275,6 +3683,9 @@ export default function District3D({
 
         const curX = carRig.group.position.x;
         const curZ = carRig.group.position.z;
+        const isAircraft =
+          carRig.vehicleClass === 'HELI' || carRig.vehicleClass === 'PLANE';
+        const vehicleCheckY = isAircraft ? carRig.group.position.y : 0;
         const impactSpeedPre = Math.hypot(carVx, carVz);
         let collidedWithBuilding = false;
         const candX = THREE.MathUtils.clamp(
@@ -3282,7 +3693,7 @@ export default function District3D({
           -WORLD_LIMIT,
           WORLD_LIMIT,
         );
-        if (!collidesWithBuilding(candX, curZ)) {
+        if (!collidesWithBuilding(candX, curZ, vehicleCheckY)) {
           carRig.group.position.x = candX;
         } else {
           carVx *= -0.35;
@@ -3294,7 +3705,13 @@ export default function District3D({
           -WORLD_LIMIT,
           WORLD_LIMIT,
         );
-        if (!collidesWithBuilding(carRig.group.position.x, candZ)) {
+        if (
+          !collidesWithBuilding(
+            carRig.group.position.x,
+            candZ,
+            vehicleCheckY,
+          )
+        ) {
           carRig.group.position.z = candZ;
         } else {
           carVz *= -0.35;
@@ -3320,9 +3737,11 @@ export default function District3D({
 
         const targetAlt =
           carRig.vehicleClass === 'HELI'
-            ? 2.4 + Math.sin(now * 0.004) * 0.14
+            ? (boost ? 26 : 2.4) + Math.sin(now * 0.004) * 0.14
             : carRig.vehicleClass === 'PLANE'
-              ? Math.min(3.4, speedAbs * 0.11)
+              ? boost
+                ? Math.min(26, Math.max(3.4, speedAbs * 0.9))
+                : Math.min(3.4, speedAbs * 0.11)
               : 0;
         carRig.group.position.y +=
           (targetAlt - carRig.group.position.y) * Math.min(1, dt * 5);
@@ -3429,14 +3848,25 @@ export default function District3D({
           playEnginePulseSfx(currentSpeed * 5.2, boost);
         }
 
-        if (now - lastHudSync > 70) {
-          lastHudSync = now;
-          setSpeedKmh(Math.round(currentSpeed * 5.2));
-          setIsDrifting(driftingNow);
-          setDriftCombo({
-            meters: Math.round(driftMeters),
-            points: driftPoints,
-          });
+        if (now - lastDrivingHudSync > 85) {
+          lastDrivingHudSync = now;
+          const nextSpeed = Math.round(currentSpeed * 5.2);
+          const nextDriftPts = driftPoints;
+          if (nextSpeed !== lastSyncedSpeed) {
+            lastSyncedSpeed = nextSpeed;
+            setSpeedKmh(nextSpeed);
+          }
+          if (driftingNow !== lastSyncedDrifting) {
+            lastSyncedDrifting = driftingNow;
+            setIsDrifting(driftingNow);
+          }
+          if (nextDriftPts !== lastSyncedDriftPts) {
+            lastSyncedDriftPts = nextDriftPts;
+            setDriftCombo({
+              meters: Math.round(driftMeters),
+              points: nextDriftPts,
+            });
+          }
         }
       } else {
         if (carRig.group.position.y > 0.01) {
@@ -3527,6 +3957,11 @@ export default function District3D({
         asphaltMat.roughness = rainActive ? 0.22 : 0.85;
         asphaltMat.metalness = rainActive ? 0.35 : 0.05;
         groundMat.roughness = rainActive ? 0.45 : 0.95;
+        groundMat.metalness = rainActive ? 0.15 : 0;
+      }
+      if (coastalWaterMesh && coastalWaterMat) {
+        coastalWaterMesh.position.y = -0.06 + Math.sin(now * 0.0018) * 0.035;
+        coastalWaterMat.roughness = 0.12 + Math.sin(now * 0.0024) * 0.04;
       }
       if (rainActive) {
         const posAttr = rainGeo.getAttribute(
@@ -3849,17 +4284,30 @@ export default function District3D({
       localAdrenaline = Math.max(0, localAdrenaline - dt * 6);
       cameraShake = Math.max(0, cameraShake - dt * 2.4);
 
-      if (now - lastHudSync > 80 && !inVehicleRef.current) {
-        lastHudSync = now;
-        setHp(Math.round(localHp));
-        setArmor(Math.round(localArmor));
-        setAdrenaline(Math.round(localAdrenaline));
-        setHitFlash((prev) => (prev > 0.05 ? prev * 0.72 : 0));
-      } else if (inVehicleRef.current && now - lastHudSync <= 70) {
-        setHp(Math.round(localHp));
-        setArmor(Math.round(localArmor));
-        setAdrenaline(Math.round(localAdrenaline));
-        setHitFlash((prev) => (prev > 0.05 ? prev * 0.72 : 0));
+      if (now - lastVitalHudSync > 120) {
+        lastVitalHudSync = now;
+        const nextHp = Math.round(localHp);
+        const nextArmor = Math.round(localArmor);
+        const nextAdr = Math.round(localAdrenaline);
+        if (nextHp !== lastSyncedHp) {
+          lastSyncedHp = nextHp;
+          setHp(nextHp);
+        }
+        if (nextArmor !== lastSyncedArmor) {
+          lastSyncedArmor = nextArmor;
+          setArmor(nextArmor);
+        }
+        if (nextAdr !== lastSyncedAdrenaline) {
+          lastSyncedAdrenaline = nextAdr;
+          setAdrenaline(nextAdr);
+        }
+        if (lastSyncedHitFlash > 0.04) {
+          lastSyncedHitFlash =
+            lastSyncedHitFlash > 0.05 ? lastSyncedHitFlash * 0.72 : 0;
+          setHitFlash(lastSyncedHitFlash);
+        } else {
+          setHitFlash((prev) => (prev > 0.05 ? prev * 0.72 : 0));
+        }
       }
 
       // Update Smoke Particles
@@ -4203,6 +4651,33 @@ export default function District3D({
         );
       }
 
+      // Automatic FPS watchdog downgrade (after 2.5s warmup)
+      if (now - loopStartTime > 2500) {
+        fpsFrameCount += 1;
+        const winElapsed = now - fpsWindowStart;
+        if (winElapsed >= 2000) {
+          const avgFps = (fpsFrameCount * 1000) / winElapsed;
+          fpsFrameCount = 0;
+          fpsWindowStart = now;
+          if (avgFps < 26 && qualityTierRef.current !== 'low') {
+            lowFpsStrikes += 1;
+            if (lowFpsStrikes >= 2) {
+              lowFpsStrikes = 0;
+              const nextTier: QualityTier =
+                qualityTierRef.current === 'high' ? 'medium' : 'low';
+              qualityTierRef.current = nextTier;
+              applyQuality(nextTier);
+              setQualityTier(nextTier);
+              showPopup(
+                `⚡ Calidad ajustada a ${QUALITY_LABELS[nextTier]} para mantener FPS`,
+              );
+            }
+          } else if (avgFps >= 36) {
+            lowFpsStrikes = 0;
+          }
+        }
+      }
+
       renderer.render(scene, camera);
     };
 
@@ -4210,13 +4685,12 @@ export default function District3D({
       ev.preventDefault();
       cancelAnimationFrame(animId);
       setWebglError(
-        'Se perdió el contexto gráfico 3D. Puedes recargar o usar Vista Clásica.',
+        'Se perdió el contexto gráfico 3D. Puedes reintentar o usar Vista Clásica.',
       );
     };
     const onContextRestored = () => {
       setWebglError(null);
-      lastTime = performance.now();
-      animId = requestAnimationFrame(animate);
+      setRetryNonce((n) => n + 1);
     };
     canvasEl.addEventListener('webglcontextlost', onContextLost);
     canvasEl.addEventListener('webglcontextrestored', onContextRestored);
@@ -4233,6 +4707,7 @@ export default function District3D({
         cHeading: carHeading,
         inVehicle: inVehicleRef.current,
       };
+      applyQualityFnRef.current = null;
       rebuildLocalRigsFnRef.current = null;
       triggerMeleeFnRef.current = null;
       unsubscribeRemoteShots?.();
@@ -4250,37 +4725,63 @@ export default function District3D({
       canvasEl.removeEventListener('dblclick', onCanvasDblClick);
       canvasEl.removeEventListener('webglcontextlost', onContextLost);
       canvasEl.removeEventListener('webglcontextrestored', onContextRestored);
+      for (const fxItem of pulseEffects) {
+        scene.remove(fxItem.ring);
+        scene.remove(fxItem.beam);
+        scene.remove(fxItem.light);
+        fxItem.ring.geometry.dispose();
+        fxItem.beam.geometry.dispose();
+        fxItem.ringMat.dispose();
+        fxItem.beamMat.dispose();
+      }
+      bulletGeo.dispose();
+      playerBulletMat.dispose();
+      remoteBulletMat.dispose();
+      enemyBulletMat.dispose();
+      scene.environment = null;
+      envRT.dispose();
+      pmremGenerator.dispose();
       disposeObject3D(scene);
       windowTex.dispose();
       renderer.dispose();
     };
-  }, [vibe, remotePlayersRef, showPopup]);
+  }, [vibe, player.locationId, remotePlayersRef, showPopup, retryNonce]);
 
   const heatStars = Math.min(5, Math.ceil((player.heat || 0) / 20));
   const app = player.appearance;
 
-  if (webglError) {
-    return (
-      <div className="rounded-xl border border-amber-900/40 bg-zinc-900/80 p-6 text-center space-y-3">
-        <p className="text-amber-400 font-semibold">Modo 3D no disponible</p>
-        <p className="text-sm text-zinc-400">{webglError}</p>
-        {onSwitchClassic && (
-          <button
-            type="button"
-            onClick={onSwitchClassic}
-            className="px-4 py-2 rounded-lg bg-amber-500 text-zinc-950 font-semibold text-xs hover:bg-amber-400"
-          >
-            Ir a Vista Clásica / Movidas
-          </button>
-        )}
-      </div>
-    );
-  }
-
   return (
     <div className="relative w-full h-[500px] sm:h-[540px] md:h-[clamp(440px,calc(100vh-225px),620px)] rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950 select-none">
-      {/* Three.js Canvas Mount */}
+      {/* Three.js Canvas Mount (kept mounted across WebGL context loss/retry) */}
       <div ref={mountRef} className="w-full h-full" />
+
+      {webglError && (
+        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-zinc-950/90 backdrop-blur-md p-6 text-center space-y-3">
+          <p className="text-amber-400 font-semibold">Modo 3D no disponible</p>
+          <p className="text-sm text-zinc-400 max-w-md">{webglError}</p>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setWebglError(null);
+                setRetryNonce((n) => n + 1);
+              }}
+              className="px-4 py-2 rounded-lg bg-amber-500 text-zinc-950 font-semibold text-xs hover:bg-amber-400"
+            >
+              Reintentar 3D
+            </button>
+            {onSwitchClassic && (
+              <button
+                type="button"
+                onClick={onSwitchClassic}
+                className="px-4 py-2 rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-200 font-semibold text-xs hover:border-amber-500/50"
+              >
+                Ir a Vista Clásica / Movidas
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Tactical Forward Aiming Reticle on Foot */}
       {!inVehicle && !activePoi && (
@@ -4488,6 +4989,14 @@ export default function District3D({
         <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 sm:gap-1.5">
           <button
             type="button"
+            onClick={cycleQualityTier}
+            title="Cambiar calidad gráfica 3D (Alto / Medio / Bajo)"
+            className="text-[10px] sm:text-[11px] px-2 py-1 sm:px-2.5 rounded-lg border bg-zinc-950/85 border-zinc-700 text-zinc-300 hover:border-amber-500/60 backdrop-blur-md whitespace-nowrap"
+          >
+            🎨 {QUALITY_LABELS[qualityTier]}
+          </button>
+          <button
+            type="button"
             onClick={() => setRainEnabled((v) => !v)}
             className={`text-[10px] sm:text-[11px] px-2 py-1 sm:px-2.5 rounded-lg border backdrop-blur-md transition whitespace-nowrap ${
               rainEnabled
@@ -4648,10 +5157,17 @@ export default function District3D({
             <button
               type="button"
               style={{ touchAction: 'none' }}
-              onPointerDown={() => {
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
                 touchBrakeRef.current = true;
               }}
-              onPointerUp={() => {
+              onPointerUp={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                }
+                touchBrakeRef.current = false;
+              }}
+              onPointerLeave={() => {
                 touchBrakeRef.current = false;
               }}
               onPointerCancel={() => {
@@ -4666,10 +5182,17 @@ export default function District3D({
             <button
               type="button"
               style={{ touchAction: 'none' }}
-              onPointerDown={() => {
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
                 touchThrottleRef.current = true;
               }}
-              onPointerUp={() => {
+              onPointerUp={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                }
+                touchThrottleRef.current = false;
+              }}
+              onPointerLeave={() => {
                 touchThrottleRef.current = false;
               }}
               onPointerCancel={() => {

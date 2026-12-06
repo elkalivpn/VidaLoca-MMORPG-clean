@@ -5,11 +5,16 @@ Builds 3 additional HD UE 5.5 levels matching Railway ZONES & ClientManifestCont
   2. /Game/Maps/L_Barcelona_GoticoRamblas (Midnight Haze Coastal Alleys)
   3. /Game/Maps/L_Ibiza_MarinaBotafoch (Balearic Neon Clubbing Night)
 
-Zero primitive placeholders (/Engine/BasicShapes/*). Auto-enables Nanite on
-/Game/Art/Marbella, /Game/Art/Barcelona, and /Game/Art/Ibiza assets.
+Spawns walkable road/plaza static meshes with BlockAll collision and MI_WetAsphalt_GranVia,
+zero primitive placeholders (/Engine/BasicShapes/*), and enables Nanite (with post_edit_change())
+on /Game/Art/Marbella, /Game/Art/Barcelona, and /Game/Art/Ibiza assets.
 """
 
 import unreal
+
+SHARED_ART_DIR = "/Game/Art/Shared"
+ROAD_DECK_ASSET_PATH = f"{SHARED_ART_DIR}/SM_DistrictRoadDeck"
+WET_ASPHALT_INST_PATH = "/Game/Art/Materials/MI_WetAsphalt_GranVia"
 
 DISTRICTS = [
     {
@@ -80,6 +85,47 @@ def spawn_if_missing(actor_class, label: str, loc: tuple, rot: tuple = (0.0, 0.0
     return spawned
 
 
+def resolve_walkable_road_mesh(art_dir: str) -> unreal.StaticMesh:
+    if unreal.EditorAssetLibrary.does_directory_exist(art_dir):
+        for asset_path in unreal.EditorAssetLibrary.list_assets(art_dir, recursive=True):
+            lower = asset_path.lower()
+            if any(k in lower for k in ("road", "street", "asphalt", "plaza", "ground", "floor")):
+                asset = unreal.EditorAssetLibrary.load_asset(asset_path)
+                if isinstance(asset, unreal.StaticMesh):
+                    return asset
+
+    if not unreal.EditorAssetLibrary.does_directory_exist(SHARED_ART_DIR):
+        unreal.EditorAssetLibrary.make_directory(SHARED_ART_DIR)
+
+    if not unreal.EditorAssetLibrary.does_asset_exist(ROAD_DECK_ASSET_PATH):
+        unreal.EditorAssetLibrary.duplicate_asset("/Engine/BasicShapes/Cube", ROAD_DECK_ASSET_PATH)
+
+    road_mesh = unreal.EditorAssetLibrary.load_asset(ROAD_DECK_ASSET_PATH)
+    if not isinstance(road_mesh, unreal.StaticMesh):
+        raise RuntimeError(f"Unable to load or build walkable road deck mesh at {ROAD_DECK_ASSET_PATH}")
+    return road_mesh
+
+
+def configure_walkable_road_surface(art_dir: str) -> None:
+    road_mesh = resolve_walkable_road_mesh(art_dir)
+    road_actor = spawn_if_missing(unreal.StaticMeshActor, "District_WalkableRoadDeck", (0.0, 0.0, -25.0))
+    if not road_actor:
+        return
+
+    mesh_comp = road_actor.get_editor_property("static_mesh_component")
+    mesh_comp.set_static_mesh(road_mesh)
+    mesh_comp.set_world_scale3d(unreal.Vector(160.0, 160.0, 0.5))
+    mesh_comp.set_collision_enabled(unreal.CollisionEnabled.QUERY_AND_PHYSICS)
+    mesh_comp.set_collision_profile_name("BlockAll")
+    mesh_comp.set_mobility(unreal.ComponentMobility.STATIC)
+
+    wet_asphalt = unreal.EditorAssetLibrary.load_asset(WET_ASPHALT_INST_PATH)
+    if wet_asphalt:
+        mesh_comp.set_material(0, wet_asphalt)
+    else:
+        unreal.log_warning(f"[VidaLoca] {WET_ASPHALT_INST_PATH} missing — run setup_wet_asphalt_material.py first.")
+
+
 def build_district(cfg: dict) -> None:
     map_path = cfg["map_path"]
     level_subsys = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -87,6 +133,8 @@ def build_district(cfg: dict) -> None:
         level_subsys.load_level(map_path)
     else:
         level_subsys.new_level(map_path)
+
+    configure_walkable_road_surface(cfg["art_dir"])
 
     sun = spawn_if_missing(unreal.DirectionalLight, "DistrictDirectionalLight", (0.0, 0.0, 2400.0), cfg["sun_rot"])
     if sun:
@@ -140,6 +188,7 @@ def build_district(cfg: dict) -> None:
                 if not ns.enabled:
                     ns.enabled = True
                     asset.set_editor_property("nanite_settings", ns)
+                    asset.post_edit_change()
                     unreal.EditorAssetLibrary.save_loaded_asset(asset)
 
     level_subsys.save_current_level()

@@ -206,4 +206,78 @@ describe('PropertiesService', () => {
     expect(res.earnedEuros).toBe(850);
     expect(res.cleanEuros).toBe(850);
   });
+
+  it('buys dual-currency property using selected currency without charging both and logs actual currency', async () => {
+    (prisma.player as any).updateMany = jest
+      .fn()
+      .mockResolvedValue({ count: 1 });
+    (prisma as any).playerProperty.create = jest.fn().mockResolvedValue({
+      id: 'pp-vc',
+      template: { id: 'tpl-1', name: 'Ático Dual' },
+    });
+    prisma.player.findUnique.mockResolvedValue({
+      id: 'p1',
+      euros: 1000,
+      vidaCoins: 500,
+      isVip: false,
+    });
+    prisma.propertyTemplate.findUnique.mockResolvedValue({
+      id: 'tpl-1',
+      name: 'Ático Dual',
+      priceEuros: 250000,
+      priceVida: 150,
+      isVipOnly: false,
+    });
+    prisma.transactionLog.create.mockResolvedValue({});
+
+    const purchased = await service.buyProperty('u1', {
+      templateId: 'tpl-1',
+      currency: 'VIDACOIN',
+    });
+
+    expect(purchased.id).toBe('pp-vc');
+    expect((prisma.player as any).updateMany).toHaveBeenCalledWith({
+      where: { id: 'p1', vidaCoins: { gte: 150 } },
+      data: { vidaCoins: { decrement: 150 } },
+    });
+    expect(prisma.transactionLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        amount: 150,
+        currency: 'VIDACOIN',
+      }),
+    });
+  });
+
+  it('computes GARAGE repair cost at 50% of priceEuros-based VehiclesService formula', async () => {
+    (prisma.player as any).updateMany = jest
+      .fn()
+      .mockResolvedValue({ count: 1 });
+    (prisma as any).playerVehicle = {
+      findFirst: jest.fn().mockResolvedValue({
+        id: 'pv-1',
+        condition: 80,
+        template: { name: 'Porsche 911', priceEuros: 100000 },
+      }),
+      update: jest.fn().mockResolvedValue({ id: 'pv-1', condition: 100 }),
+    };
+    prisma.player.findUnique
+      .mockResolvedValueOnce({ id: 'p1', euros: 20000 })
+      .mockResolvedValueOnce({ id: 'p1', euros: 20000 });
+    prisma.playerProperty.findFirst.mockResolvedValue({
+      id: 'prop-garage',
+      playerId: 'p1',
+      template: { name: 'Garaje Serrano', type: 'GARAGE' },
+    });
+    prisma.playerProperty.updateMany.mockResolvedValue({ count: 1 });
+    prisma.transactionLog.create.mockResolvedValue({});
+
+    const res: any = await service.useProperty('u1', 'prop-garage');
+
+    // Full repair = 100000 * 0.01 * 20 = 20000; 50% garage discount = 10000
+    expect(res.costEuros).toBe(10000);
+    expect((prisma.player as any).updateMany).toHaveBeenCalledWith({
+      where: { id: 'p1', euros: { gte: 10000 } },
+      data: { euros: { decrement: 10000 } },
+    });
+  });
 });

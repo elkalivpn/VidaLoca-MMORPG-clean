@@ -35,14 +35,18 @@ Error:
 | Guest 1-Click | `POST /api/auth/guest` | `{ "displayName": "..." }` | Starts guest account (`250 €`, `5 VC`) |
 | Register (+18) | `POST /api/auth/register` | `{ "email", "username", "password", "displayName", "acceptedTerms": true, "isAdultConfirmed": true }` | Required +18 consent flags |
 | Refresh JWT | `POST /api/auth/refresh` | `{ "refreshToken": "..." }` | Rotates refresh token (SHA-256) |
-| Profile & Loadout | `GET /api/players/me` | — | Returns `player`, `inventory`, `weapons`, `vehicles`, `properties`, `skills`, `battlePass` |
+| Profile & Loadout | `GET /api/players/me` | — | Returns flat `Player` object in `data` (`id`, `displayName`, `euros`, `vidaCoins`, `locationId`, etc.) with nested `user`, `inventory`, `weapons`, `vehicles`, `properties`, `clanMember`, `skills`, `battlePass` |
 | District State | `GET /api/world/street` | — | Current zone vibe, actions, active missions |
 | Street Action | `POST /api/world/action` | `{ "actionId": "..." }` | Cooldown `2000ms` |
 | Street Combat | `POST /api/world/combat` | `{ "targetType": "THUG" \| "ENFORCER" \| "RIVAL_CAR", "weaponUsed": "..." }` | Server reads equipped `PlayerWeapon`; cooldown `1200ms` |
 | Intercity Travel | `POST /api/world/travel` | `{ "destinationId": "..." }` | Uses primary `PlayerVehicle` speed & condition |
-| Shops & Gear | `GET /api/inventory/shop`, `POST /api/inventory/buy`, `POST /api/inventory/equip/:id`, `POST /api/inventory/weapons/equip/:id` | `{ "templateId", "quantity", "currency" }` | Automatically syncs `PlayerWeapon` |
-| VIP & P2P | `GET /api/marketplace/vip-shop`, `POST /api/marketplace/vip-shop/buy`, `GET /api/marketplace/listings`, `POST /api/marketplace/listings/:id/buy` | `{ "offerId": "..." }` | Automatically syncs `PlayerWeapon` |
-| Vehicles & Properties | `GET /api/vehicles/catalog`, `POST /api/vehicles/buy`, `POST /api/vehicles/repair`, `GET /api/properties/catalog`, `POST /api/properties/buy`, `POST /api/properties/:id/rent` | `{ "templateId", "currency" }` | Atomic EUR / VC debit |
+| Shops & Gear | `GET /api/inventory/shop`, `POST /api/inventory/buy`, `POST /api/inventory/equip/:id`, `POST /api/inventory/weapons/equip/:id` | `{ "templateId", "quantity", "currency" }` (empty `{}` for `:id` equips) | Automatically syncs `PlayerWeapon` |
+| VIP Shop | `GET /api/marketplace/vip-shop`, `POST /api/marketplace/vip-shop/buy` | `{ "offerId": "..." }` | Automatically syncs `PlayerWeapon` |
+| P2P Marketplace | `GET /api/marketplace/listings`, `POST /api/marketplace/listings/:id/buy`, `POST /api/marketplace/listings/:id/cancel` | `{}` (empty body; `id` in URL path) | Atomic listing purchase / cancel |
+| Vehicles | `GET /api/vehicles/catalog`, `POST /api/vehicles/buy`, `POST /api/vehicles/repair`, `POST /api/vehicles/:id/primary` | `buy`: `{ "templateId", "currency"?, "color"? }`, `repair`: `{ "vehicleId" }`, `primary`: `{}` | Atomic EUR / VC debit |
+| Properties | `GET /api/properties/catalog`, `POST /api/properties/buy`, `POST /api/properties/:id/rent` | `buy`: `{ "templateId" }` (no `currency` field), `rent`: `{}` | Price currency defined by `PropertyTemplate` |
+| Heists | `GET /api/heists`, `POST /api/heists/create`, `POST /api/heists/:lobbyId/join`, `POST /api/heists/:lobbyId/execute` | `create`: `{ "heistId", "role"? }`, `join`: `{ "role": "DRIVER" \| "HACKER" \| "ENFORCER" }`, `execute`: `{}` | Co-op lobby roles |
+| Casino (+18) | `GET /api/casino/status`, `POST /api/casino/roulette`, `POST /api/casino/dice`, `POST /api/casino/blackjack/start`, `POST /api/casino/blackjack/action` | `roulette`: `{ "bet", "betType": "RED"\|"BLACK"\|"GREEN"\|"EVEN"\|"ODD"\|"NUMBER", "number"?: 0..36, "currency"? }`, `dice`: `{ "bet", "choice": "HIGH"\|"LOW"\|"SEVEN", "currency"? }`, `blackjack/start`: `{ "bet", "currency"? }`, `blackjack/action`: `{ "handId", "action": "HIT"\|"STAND"\|"DOUBLE" }` | Virtual currency (`EUR` \| `VIDACOIN`) |
 
 ---
 

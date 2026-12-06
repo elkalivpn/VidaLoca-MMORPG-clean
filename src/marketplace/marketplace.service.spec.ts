@@ -355,4 +355,36 @@ describe('MarketplaceService', () => {
       },
     });
   });
+
+  it('locks player row with FOR UPDATE in buyVipOffer and masks expired VIP in listActiveListings', async () => {
+    (prisma as any).$queryRaw = jest.fn().mockResolvedValue([]);
+    prisma.player.findUnique.mockResolvedValue({
+      id: 'p1',
+      vidaCoins: 500,
+      vipExpiresAt: null,
+      xp: 0,
+      level: 1,
+    });
+    prisma.player.updateMany.mockResolvedValue({ count: 1 });
+    prisma.player.update.mockResolvedValue({});
+    prisma.transactionLog.create.mockResolvedValue({});
+
+    await service.buyVipOffer('u1', 'vip_7d');
+    expect((prisma as any).$queryRaw).toHaveBeenCalledTimes(1);
+
+    prisma.marketListing.findMany.mockResolvedValue([
+      {
+        id: 'lst-exp',
+        seller: {
+          id: 'seller-exp',
+          displayName: 'ExVIP',
+          level: 10,
+          isVip: true,
+          vipExpiresAt: new Date(Date.now() - 60_000),
+        },
+      },
+    ]);
+    const listings = await service.listActiveListings();
+    expect(listings[0].seller.isVip).toBe(false);
+  });
 });

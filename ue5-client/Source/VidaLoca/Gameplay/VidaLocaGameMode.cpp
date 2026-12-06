@@ -1,11 +1,14 @@
 #include "VidaLocaGameMode.h"
 #include "AI/VidaLocaUrbanDirector.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/VidaLocaCharacter.h"
 #include "Gameplay/VidaLocaPlayerController.h"
 #include "Gameplay/VidaLocaPoiActor.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/PackageName.h"
 #include "Network/VidaLocaApiSubsystem.h"
 #include "Network/VidaLocaRealtimeSubsystem.h"
 #include "UI/VidaLocaHUD.h"
@@ -24,23 +27,36 @@ void AVidaLocaGameMode::BeginPlay()
 
 	if (UGameInstance* GI = GetGameInstance())
 	{
-		if (UVidaLocaApiSubsystem* Api = GI->GetSubsystem<UVidaLocaApiSubsystem>())
+		UVidaLocaApiSubsystem* Api = GI->GetSubsystem<UVidaLocaApiSubsystem>();
+		UVidaLocaRealtimeSubsystem* Rt = GI->GetSubsystem<UVidaLocaRealtimeSubsystem>();
+
+		if (Api)
 		{
-			Api->OnManifestLoaded.AddDynamic(this, &AVidaLocaGameMode::HandleManifestLoaded);
-			Api->OnAuthCompleted.AddDynamic(this, &AVidaLocaGameMode::HandleAuthCompleted);
-			Api->OnProfileUpdated.AddDynamic(this, &AVidaLocaGameMode::HandleProfileUpdated);
-			Api->OnApiActionResult.AddDynamic(this, &AVidaLocaGameMode::HandleApiActionResult);
+			Api->OnManifestLoaded.AddUniqueDynamic(this, &AVidaLocaGameMode::HandleManifestLoaded);
+			Api->OnAuthCompleted.AddUniqueDynamic(this, &AVidaLocaGameMode::HandleAuthCompleted);
+			Api->OnProfileUpdated.AddUniqueDynamic(this, &AVidaLocaGameMode::HandleProfileUpdated);
+			Api->OnApiActionResult.AddUniqueDynamic(this, &AVidaLocaGameMode::HandleApiActionResult);
 			Api->FetchManifest();
 		}
 
-		if (UVidaLocaRealtimeSubsystem* Rt = GI->GetSubsystem<UVidaLocaRealtimeSubsystem>())
+		if (Rt)
 		{
-			Rt->OnWorldSnapshot.AddDynamic(this, &AVidaLocaGameMode::HandleWorldSnapshot);
-			Rt->OnPlayerLeft.AddDynamic(this, &AVidaLocaGameMode::HandlePlayerLeft);
-			Rt->OnCombatShot.AddDynamic(this, &AVidaLocaGameMode::HandleCombatShot);
-			Rt->OnCombatDamaged.AddDynamic(this, &AVidaLocaGameMode::HandleCombatDamaged);
-			Rt->OnWorldEvent.AddDynamic(this, &AVidaLocaGameMode::HandleWorldEvent);
-			Rt->OnChatMessage.AddDynamic(this, &AVidaLocaGameMode::HandleChatMessage);
+			Rt->OnWorldSnapshot.AddUniqueDynamic(this, &AVidaLocaGameMode::HandleWorldSnapshot);
+			Rt->OnPlayerLeft.AddUniqueDynamic(this, &AVidaLocaGameMode::HandlePlayerLeft);
+			Rt->OnCombatShot.AddUniqueDynamic(this, &AVidaLocaGameMode::HandleCombatShot);
+			Rt->OnCombatDamaged.AddUniqueDynamic(this, &AVidaLocaGameMode::HandleCombatDamaged);
+			Rt->OnWorldEvent.AddUniqueDynamic(this, &AVidaLocaGameMode::HandleWorldEvent);
+			Rt->OnChatMessage.AddUniqueDynamic(this, &AVidaLocaGameMode::HandleChatMessage);
+		}
+
+		// Re-hydrate WS and street state after OpenLevel travel if already authenticated
+		if (Api && !Api->GetAccessToken().IsEmpty())
+		{
+			if (Rt && !Rt->IsConnected())
+			{
+				Rt->Connect(Api->GetAccessToken());
+			}
+			Api->FetchStreetState();
 		}
 	}
 
@@ -103,6 +119,20 @@ void AVidaLocaGameMode::TravelToDistrictMap(const FString& ZoneId)
 
 void AVidaLocaGameMode::HandleProfileUpdated(const FVidaLocaPlayerProfile& Profile)
 {
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		UVidaLocaApiSubsystem* Api = GI->GetSubsystem<UVidaLocaApiSubsystem>();
+		UVidaLocaRealtimeSubsystem* Rt = GI->GetSubsystem<UVidaLocaRealtimeSubsystem>();
+		if (Api && !Api->GetAccessToken().IsEmpty())
+		{
+			if (Rt && !Rt->IsConnected())
+			{
+				Rt->Connect(Api->GetAccessToken());
+			}
+			Api->FetchStreetState();
+		}
+	}
+
 	if (!Profile.LocationId.IsEmpty())
 	{
 		TravelToDistrictMap(Profile.LocationId);
@@ -147,14 +177,16 @@ void AVidaLocaGameMode::HandleAuthCompleted(bool bSuccess, const FString& ErrorM
 
 	if (bSuccess && Api)
 	{
-		if (Rt)
+		if (Rt && !Rt->IsConnected())
 		{
 			Rt->Connect(Api->GetAccessToken());
 		}
 		Api->FetchStreetState();
 		if (HUD)
 		{
-			HUD->PushNarrativeFeed(FString::Printf(TEXT("Conectado como %s · Madrid Centro"), *Api->GetCachedProfile().DisplayName));
+			const FVidaLocaPlayerProfile& Profile = Api->GetCachedProfile();
+			const FString ZoneLabel = Profile.LocationId.IsEmpty() ? TEXT("madrid_centro") : Profile.LocationId;
+			HUD->PushNarrativeFeed(FString::Printf(TEXT("Conectado como %s · %s"), *Profile.DisplayName, *ZoneLabel));
 		}
 	}
 	else if (HUD)

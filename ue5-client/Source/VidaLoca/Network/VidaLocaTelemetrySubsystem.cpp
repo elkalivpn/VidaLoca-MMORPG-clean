@@ -1,16 +1,18 @@
 #include "VidaLocaTelemetrySubsystem.h"
 #include "VidaLoca.h"
+#include "Engine/GameInstance.h"
 #include "Network/VidaLocaApiSubsystem.h"
 
 void UVidaLocaTelemetrySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	Collection.InitializeDependency<UVidaLocaApiSubsystem>();
 
 	if (UGameInstance* GI = GetGameInstance())
 	{
 		if (UVidaLocaApiSubsystem* Api = GI->GetSubsystem<UVidaLocaApiSubsystem>())
 		{
-			Api->OnManifestLoaded.AddDynamic(this, &UVidaLocaTelemetrySubsystem::HandleManifestLoaded);
+			Api->OnManifestLoaded.AddUniqueDynamic(this, &UVidaLocaTelemetrySubsystem::HandleManifestLoaded);
 		}
 	}
 }

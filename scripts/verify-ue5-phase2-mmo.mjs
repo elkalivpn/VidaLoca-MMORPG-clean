@@ -25,7 +25,7 @@ function unwrapEnvelope(payload) {
   return payload;
 }
 
-async function apiRequest(path, { method = 'GET', token, body } = {}) {
+async function apiProbe(path, { method = 'GET', token, body } = {}) {
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
@@ -51,13 +51,23 @@ async function apiRequest(path, { method = 'GET', token, body } = {}) {
     );
   }
 
-  if (!res.ok || parsed?.success === false) {
+  return {
+    status: res.status,
+    ok: res.ok && parsed?.success !== false,
+    parsed,
+    data: unwrapEnvelope(parsed),
+    message: parsed?.message || text.slice(0, 200),
+  };
+}
+
+async function apiRequest(path, options = {}) {
+  const res = await apiProbe(path, options);
+  if (!res.ok) {
     throw new Error(
-      `${method} ${path} failed (HTTP ${res.status}): ${parsed?.message || text.slice(0, 200)}`,
+      `${options.method || 'GET'} ${path} failed (HTTP ${res.status}): ${res.message}`,
     );
   }
-
-  return unwrapEnvelope(parsed);
+  return res.data;
 }
 
 async function run() {
@@ -75,6 +85,15 @@ async function run() {
       throw new Error('Guest login did not return accessToken');
     }
     pass('POST /api/auth/guest', `playerId=${authData?.user?.player?.id}`);
+
+    // Verify GET /api/players/me flat shape
+    const me = await apiRequest('/players/me', { token });
+    if (!me?.id || me.player) {
+      throw new Error(
+        `GET /api/players/me expected flat player object, got keys: ${Object.keys(me || {}).join(',')}`,
+      );
+    }
+    pass('GET /api/players/me (flat shape)', `id=${me.id}, location=${me.locationId}`);
 
     const endpoints = [
       '/inventory/shop',
@@ -101,6 +120,103 @@ async function run() {
           : 0;
       pass(`GET /api${path}`, `ok (entries=${count})`);
     }
+
+    // Safe POST DTO validation & gameplay probes using disposable guest session
+    const roulette = await apiRequest('/casino/roulette', {
+      method: 'POST',
+      token,
+      body: { bet: 10, betType: 'RED', currency: 'EUR' },
+    });
+    pass(
+      'POST /api/casino/roulette',
+      `outcome=${roulette?.outcome ?? 'ok'}, newEuros=${roulette?.newEuros ?? roulette?.euros ?? 'n/a'}`,
+    );
+
+    const dice = await apiRequest('/casino/dice', {
+      method: 'POST',
+      token,
+      body: { bet: 10, choice: 'SEVEN', currency: 'EUR' },
+    });
+    pass(
+      'POST /api/casino/dice',
+      `sum=${dice?.sum ?? 'ok'}, won=${dice?.won ?? 'n/a'}`,
+    );
+
+    const bjStart = await apiRequest('/casino/blackjack/start', {
+      method: 'POST',
+      token,
+      body: { bet: 10, currency: 'EUR' },
+    });
+    if (!bjStart?.handId) {
+      throw new Error('POST /api/casino/blackjack/start did not return handId');
+    }
+    pass('POST /api/casino/blackjack/start', `handId=${bjStart.handId}`);
+
+    const bjAction = await apiRequest('/casino/blackjack/action', {
+      method: 'POST',
+      token,
+      body: { handId: bjStart.handId, action: 'STAND' },
+    });
+    pass(
+      'POST /api/casino/blackjack/action',
+      `status=${bjAction?.status ?? bjAction?.outcome ?? 'resolved'}`,
+    );
+
+    // Heist join DTO probe (nonexistent lobby -> expects 404 NotFound, NOT 400 DTO ValidationError)
+    const heistProbe = await apiProbe('/heists/probe-missing-lobby/join', {
+      method: 'POST',
+      token,
+      body: { role: 'DRIVER' },
+    });
+    if (heistProbe.status === 400) {
+      throw new Error(`POST /api/heists/:id/join DTO rejected: ${heistProbe.message}`);
+    }
+    pass(
+      'POST /api/heists/:lobbyId/join (DTO probe)',
+      `HTTP ${heistProbe.status} (DTO accepted role=DRIVER)`,
+    );
+
+    // Property buy DTO probe ({ templateId } only — forbidNonWhitelisted must not fail)
+    const propProbe = await apiProbe('/properties/buy', {
+      method: 'POST',
+      token,
+      body: { templateId: 'probe-missing-template' },
+    });
+    if (propProbe.status === 400) {
+      throw new Error(`POST /api/properties/buy DTO rejected: ${propProbe.message}`);
+    }
+    pass(
+      'POST /api/properties/buy (DTO probe)',
+      `HTTP ${propProbe.status} (DTO accepted { templateId })`,
+    );
+
+    // Vehicle buy DTO probe
+    const vehProbe = await apiProbe('/vehicles/buy', {
+      method: 'POST',
+      token,
+      body: { templateId: 'probe-missing-vehicle', currency: 'EUR' },
+    });
+    if (vehProbe.status === 400) {
+      throw new Error(`POST /api/vehicles/buy DTO rejected: ${vehProbe.message}`);
+    }
+    pass(
+      'POST /api/vehicles/buy (DTO probe)',
+      `HTTP ${vehProbe.status} (DTO accepted { templateId, currency })`,
+    );
+
+    // P2P marketplace buy probe (empty body)
+    const marketProbe = await apiProbe('/marketplace/listings/probe-missing-listing/buy', {
+      method: 'POST',
+      token,
+      body: {},
+    });
+    if (marketProbe.status === 400) {
+      throw new Error(`POST /api/marketplace/listings/:id/buy DTO rejected: ${marketProbe.message}`);
+    }
+    pass(
+      'POST /api/marketplace/listings/:id/buy (DTO probe)',
+      `HTTP ${marketProbe.status} (DTO accepted {})`,
+    );
 
     console.log(JSON.stringify({ ok: true, ...report }, null, 2));
   } catch (err) {

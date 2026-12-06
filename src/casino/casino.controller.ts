@@ -39,6 +39,11 @@ export class CasinoController {
     return this.casinoService.startBlackjack(req.user.id, dto);
   }
 
+  @Get('blackjack/active')
+  getActiveBlackjack(@Req() req: { user: { id: string } }) {
+    return this.casinoService.getActiveBlackjackHand(req.user.id);
+  }
+
   @Post('blackjack/action')
   blackjackAction(
     @Req() req: { user: { id: string } },

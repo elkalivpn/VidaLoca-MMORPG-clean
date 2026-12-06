@@ -79,7 +79,7 @@ public:
 	void CreateHeistLobby(const FString& HeistId);
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Heists")
-	void JoinHeistLobby(const FString& LobbyId, const FString& Role = TEXT("GUNNER"));
+	void JoinHeistLobby(const FString& LobbyId, const FString& Role = TEXT("DRIVER"));
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Heists")
 	void ExecuteHeistLobby(const FString& LobbyId);
@@ -102,7 +102,7 @@ public:
 	void FetchPropertyCatalog();
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Properties")
-	void BuyProperty(const FString& TemplateId, const FString& Currency = TEXT("EUR"));
+	void BuyProperty(const FString& TemplateId);
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Properties")
 	void CollectPropertyRent(const FString& PropertyId);
@@ -112,16 +112,16 @@ public:
 	void FetchCasinoStatus();
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
-	void PlayRoulette(double BetAmount, const FString& BetType, const FString& Choice);
+	void PlayRoulette(double Bet, const FString& BetType, int32 Number = -1, const FString& Currency = TEXT("EUR"));
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
-	void PlayDice(double BetAmount, int32 Target = 7);
+	void PlayDice(double Bet, const FString& Choice = TEXT("SEVEN"), const FString& Currency = TEXT("EUR"));
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
-	void StartBlackjack(double BetAmount);
+	void StartBlackjack(double Bet, const FString& Currency = TEXT("EUR"));
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
-	void BlackjackAction(const FString& Action = TEXT("HIT"));
+	void BlackjackAction(const FString& HandId, const FString& Action = TEXT("HIT"));
 
 	// --- Clans & Territories ---
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Clans")

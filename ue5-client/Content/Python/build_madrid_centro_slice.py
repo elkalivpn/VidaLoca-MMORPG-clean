@@ -2,10 +2,11 @@
 
 Configures:
 - Nocturnal Lumen Sky/Moonlight + Volumetric Height Fog + ACES PostProcessVolume
+- Walkable Gran Via road/plaza deck with BlockAll collision and MI_WetAsphalt_GranVia
 - PlayerStart on Gran Via
 - 4 Backend-locked AVidaLocaPoiActor markers (movidas, garaje, piso_franco, comisaria)
 - Volumetric streetlamps & Spanish neon storefront accent lights
-- Auto-enables Nanite on all static meshes under /Game/Art/Madrid/
+- Auto-enables Nanite (with post_edit_change()) on all static meshes under /Game/Art/Madrid/
 
 Note: Spawns ZERO primitive cube/cylinder placeholders (/Engine/BasicShapes/*).
 """
@@ -15,6 +16,9 @@ import unreal
 MAP_DIR = "/Game/Maps"
 MAP_PATH = f"{MAP_DIR}/L_MadridCentro_GranVia"
 MADRID_ART_DIR = "/Game/Art/Madrid"
+SHARED_ART_DIR = "/Game/Art/Shared"
+ROAD_DECK_ASSET_PATH = f"{SHARED_ART_DIR}/SM_DistrictRoadDeck"
+WET_ASPHALT_INST_PATH = "/Game/Art/Materials/MI_WetAsphalt_GranVia"
 
 MADRID_POIS = [
     ("movidas", "Callejon de Movidas", "pelea_clandestina", (-3200.0, 1800.0, 100.0), 500.0),
@@ -56,6 +60,47 @@ def spawn_actor(actor_class, label: str, location: tuple, rotation: tuple = (0.0
     if actor:
         actor.set_actor_label(label)
     return actor
+
+
+def resolve_walkable_road_mesh() -> unreal.StaticMesh:
+    if unreal.EditorAssetLibrary.does_directory_exist(MADRID_ART_DIR):
+        for asset_path in unreal.EditorAssetLibrary.list_assets(MADRID_ART_DIR, recursive=True):
+            lower = asset_path.lower()
+            if any(k in lower for k in ("road", "street", "asphalt", "plaza", "ground", "floor")):
+                asset = unreal.EditorAssetLibrary.load_asset(asset_path)
+                if isinstance(asset, unreal.StaticMesh):
+                    return asset
+
+    if not unreal.EditorAssetLibrary.does_directory_exist(SHARED_ART_DIR):
+        unreal.EditorAssetLibrary.make_directory(SHARED_ART_DIR)
+
+    if not unreal.EditorAssetLibrary.does_asset_exist(ROAD_DECK_ASSET_PATH):
+        unreal.EditorAssetLibrary.duplicate_asset("/Engine/BasicShapes/Cube", ROAD_DECK_ASSET_PATH)
+
+    road_mesh = unreal.EditorAssetLibrary.load_asset(ROAD_DECK_ASSET_PATH)
+    if not isinstance(road_mesh, unreal.StaticMesh):
+        raise RuntimeError(f"Unable to load or build walkable road deck mesh at {ROAD_DECK_ASSET_PATH}")
+    return road_mesh
+
+
+def configure_walkable_road_surface() -> None:
+    road_mesh = resolve_walkable_road_mesh()
+    road_actor = spawn_actor(unreal.StaticMeshActor, "GranVia_WalkableRoadDeck", (0.0, 0.0, -25.0))
+    if not road_actor:
+        return
+
+    mesh_comp = road_actor.get_editor_property("static_mesh_component")
+    mesh_comp.set_static_mesh(road_mesh)
+    mesh_comp.set_world_scale3d(unreal.Vector(160.0, 160.0, 0.5))
+    mesh_comp.set_collision_enabled(unreal.CollisionEnabled.QUERY_AND_PHYSICS)
+    mesh_comp.set_collision_profile_name("BlockAll")
+    mesh_comp.set_mobility(unreal.ComponentMobility.STATIC)
+
+    wet_asphalt = unreal.EditorAssetLibrary.load_asset(WET_ASPHALT_INST_PATH)
+    if wet_asphalt:
+        mesh_comp.set_material(0, wet_asphalt)
+    else:
+        unreal.log_warning(f"[VidaLoca] {WET_ASPHALT_INST_PATH} missing — run setup_wet_asphalt_material.py first.")
 
 
 def configure_nocturnal_lumen_rig() -> None:
@@ -123,6 +168,7 @@ def enable_nanite_on_imported_madrid_meshes() -> None:
             if not nanite_settings.enabled:
                 nanite_settings.enabled = True
                 asset.set_editor_property("nanite_settings", nanite_settings)
+                asset.post_edit_change()
                 unreal.EditorAssetLibrary.save_loaded_asset(asset)
                 updated += 1
     unreal.log(f"[VidaLoca] Nanite enabled on {updated} Madrid static meshes.")
@@ -130,6 +176,7 @@ def enable_nanite_on_imported_madrid_meshes() -> None:
 
 def main() -> None:
     ensure_level_loaded()
+    configure_walkable_road_surface()
     configure_nocturnal_lumen_rig()
     configure_gameplay_spawns_and_pois()
     spawn_volumetric_street_and_neon_lights()

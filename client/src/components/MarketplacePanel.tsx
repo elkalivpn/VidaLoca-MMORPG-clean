@@ -23,9 +23,15 @@ const VIP_CATEGORY_LABELS: Record<'ALL' | VipShopOffer['category'], string> = {
   COSMETIC: '✨ Cosméticos',
 };
 
-export default function MarketplacePanel() {
+export default function MarketplacePanel({
+  initialSubtab = 'p2p',
+  subtabNonce = 0,
+}: {
+  initialSubtab?: 'p2p' | 'vip';
+  subtabNonce?: number;
+}) {
   const { token, player, refreshPlayer } = useAuth();
-  const [subtab, setSubtab] = useState<'p2p' | 'vip'>('p2p');
+  const [subtab, setSubtab] = useState<'p2p' | 'vip'>(initialSubtab);
   const [vipFilter, setVipFilter] = useState<'ALL' | VipShopOffer['category']>(
     'ALL',
   );
@@ -70,6 +76,25 @@ export default function MarketplacePanel() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (subtabNonce > 0) {
+      setSubtab(initialSubtab);
+    }
+  }, [initialSubtab, subtabNonce]);
+
+  const selectedInventoryItem = inventory.find((i) => i.id === selectedItemId);
+  const parsedQty = Math.max(1, Math.floor(Number(quantity) || 1));
+  const unitFairRef = (() => {
+    const tEuros = Number(selectedInventoryItem?.template?.priceEuros ?? 0);
+    if (Number.isFinite(tEuros) && tEuros > 0) return tEuros;
+    const tVida = Number(selectedInventoryItem?.template?.priceVida ?? 0);
+    if (Number.isFinite(tVida) && tVida > 0) return tVida * 60;
+    return 500;
+  })();
+  const fairTotal = Math.max(50, unitFairRef * parsedQty);
+  const minFairPrice = Math.max(10, Math.round(fairTotal * 0.15));
+  const maxFairPrice = Math.max(50_000, Math.round(fairTotal * 15));
+
   async function publishListing(e: React.FormEvent) {
     e.preventDefault();
     if (!token || !selectedItemId || busyId) return;
@@ -77,6 +102,12 @@ export default function MarketplacePanel() {
     const price = Number(priceEuros);
     if (!Number.isFinite(price) || price < 10) {
       setMsg('El precio mínimo de venta P2P es de 10 €');
+      return;
+    }
+    if (price < minFairPrice || price > maxFairPrice) {
+      setMsg(
+        `El precio debe estar dentro del rango justo (${minFairPrice.toLocaleString('es-ES')} € – ${maxFairPrice.toLocaleString('es-ES')} €, entre 0.15× y 15×).`,
+      );
       return;
     }
     setBusyId('publish');
@@ -264,7 +295,8 @@ export default function MarketplacePanel() {
                   </label>
                   <input
                     type="number"
-                    min={10}
+                    min={minFairPrice}
+                    max={maxFairPrice}
                     step={10}
                     value={priceEuros}
                     onChange={(e) => setPriceEuros(e.target.value)}
@@ -278,6 +310,17 @@ export default function MarketplacePanel() {
                 >
                   {busyId === 'publish' ? 'Publicando…' : 'Publicar Venta'}
                 </button>
+                <p className="w-full text-[11px] text-zinc-400">
+                  Valor justo estimado:{' '}
+                  <strong className="text-zinc-200">
+                    {fairTotal.toLocaleString('es-ES')} €
+                  </strong>{' '}
+                  · Rango permitido (0.15× – 15×):{' '}
+                  <strong className="text-amber-300">
+                    {minFairPrice.toLocaleString('es-ES')} € –{' '}
+                    {maxFairPrice.toLocaleString('es-ES')} €
+                  </strong>
+                </p>
               </div>
             )}
           </form>

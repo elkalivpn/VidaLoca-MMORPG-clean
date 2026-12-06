@@ -26,6 +26,7 @@ class VIDALOCA_API UVidaLocaPhoneWidget : public UUserWidget
 
 public:
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 
 	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Phone")
 	EVidaLocaPhoneApp CurrentApp = EVidaLocaPhoneApp::Shop;

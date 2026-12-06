@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Optional,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ZONE_VIBES,
@@ -306,10 +307,89 @@ const AVATARS = [
 
 @Injectable()
 export class WorldService {
+  private static readonly MAX_CARGO_CACHE = 5000;
+  private static readonly MISSION_STEP_COOLDOWN_MS: Record<string, number> = {
+    EASY: 8_000,
+    MEDIUM: 12_000,
+    HARD: 18_000,
+    SUICIDE: 25_000,
+  };
+
   private readonly marketCargo = new Map<
     string,
     Record<MarketGoodId, number>
   >();
+
+  private setMarketCargoCache(
+    playerId: string,
+    cargo: Record<MarketGoodId, number>,
+  ): void {
+    this.marketCargo.delete(playerId);
+    this.marketCargo.set(playerId, cargo);
+    if (this.marketCargo.size > WorldService.MAX_CARGO_CACHE) {
+      const oldest = this.marketCargo.keys().next();
+      if (!oldest.done) {
+        this.marketCargo.delete(oldest.value);
+      }
+    }
+  }
+
+  private async advanceActiveSoloMissionsTx(
+    tx: Prisma.TransactionClient,
+    playerId: string,
+    currentCity?: string,
+  ): Promise<void> {
+    if (!tx.playerMission?.findMany) return;
+
+    const missions = await tx.playerMission.findMany({
+      where: { playerId, status: 'IN_PROGRESS' },
+      include: { template: true },
+      take: 3,
+    });
+
+    const nowMs = Date.now();
+    for (const m of missions) {
+      const tpl = m.template as
+        | {
+            mode?: string;
+            city?: string | null;
+            requiredSteps?: number;
+            difficulty?: string;
+            requirement?: unknown;
+          }
+        | undefined;
+      // Online Co-op missions require explicit team advancement via /missions
+      if (tpl?.mode === 'ONLINE_COOP') continue;
+      if (tpl?.city && currentCity && tpl.city !== currentCity) continue;
+
+      const reqObj = (tpl?.requirement ?? {}) as Record<string, unknown>;
+      const minStepMs =
+        typeof reqObj.minStepSeconds === 'number' && reqObj.minStepSeconds > 0
+          ? reqObj.minStepSeconds * 1000
+          : (WorldService.MISSION_STEP_COOLDOWN_MS[tpl?.difficulty ?? 'EASY'] ??
+            8_000);
+
+      if (m.lastStepAt) {
+        const elapsed = nowMs - new Date(m.lastStepAt).getTime();
+        if (elapsed < minStepMs) {
+          continue;
+        }
+      }
+
+      const steps = Math.max(1, tpl?.requiredSteps ?? 3);
+      const stepPct = Math.ceil(100 / steps);
+      const prog = Math.min(100, m.progress + stepPct);
+      await tx.playerMission.update({
+        where: { id: m.id },
+        data: {
+          progress: prog,
+          status: prog >= 100 ? 'COMPLETED' : 'IN_PROGRESS',
+          completedAt: prog >= 100 ? new Date() : undefined,
+          lastStepAt: new Date(),
+        },
+      });
+    }
+  }
 
   constructor(
     private prisma: PrismaService,
@@ -708,31 +788,7 @@ export class WorldService {
         },
       });
       if (!failed && action.id !== 'huir_calor') {
-        const missions = await tx.playerMission.findMany({
-          where: { playerId: p.id, status: 'IN_PROGRESS' },
-          include: { template: true },
-          take: 3,
-        });
-        for (const m of missions) {
-          const tpl = m.template as
-            | { mode?: string; city?: string | null; requiredSteps?: number }
-            | undefined;
-          // Online Co-op missions require explicit team advancement via /missions
-          if (tpl?.mode === 'ONLINE_COOP') continue;
-          if (tpl?.city && currentCity && tpl.city !== currentCity) continue;
-          const steps = Math.max(1, tpl?.requiredSteps ?? 3);
-          const stepPct = Math.max(5, Math.floor(100 / steps));
-          const prog = Math.min(100, m.progress + stepPct);
-          await tx.playerMission.update({
-            where: { id: m.id },
-            data: {
-              progress: prog,
-              status: prog >= 100 ? 'COMPLETED' : 'IN_PROGRESS',
-              completedAt: prog >= 100 ? new Date() : undefined,
-              lastStepAt: new Date(),
-            },
-          });
-        }
+        await this.advanceActiveSoloMissionsTx(tx, p.id, currentCity);
       }
       return {
         ok: !failed,
@@ -907,33 +963,10 @@ export class WorldService {
         },
       });
 
-      if (won && tx.playerMission?.findMany) {
+      if (won) {
         const loc = p.locationId || 'madrid_centro';
         const currentCity = ZONES_BY_ID[loc]?.city;
-        const missions = await tx.playerMission.findMany({
-          where: { playerId: p.id, status: 'IN_PROGRESS' },
-          include: { template: true },
-          take: 3,
-        });
-        for (const m of missions) {
-          const tpl = m.template as
-            | { mode?: string; city?: string | null; requiredSteps?: number }
-            | undefined;
-          if (tpl?.mode === 'ONLINE_COOP') continue;
-          if (tpl?.city && currentCity && tpl.city !== currentCity) continue;
-          const steps = Math.max(1, tpl?.requiredSteps ?? 3);
-          const stepPct = Math.max(5, Math.floor(100 / steps));
-          const prog = Math.min(100, m.progress + stepPct);
-          await tx.playerMission.update({
-            where: { id: m.id },
-            data: {
-              progress: prog,
-              status: prog >= 100 ? 'COMPLETED' : 'IN_PROGRESS',
-              completedAt: prog >= 100 ? new Date() : undefined,
-              lastStepAt: new Date(),
-            },
-          });
-        }
+        await this.advanceActiveSoloMissionsTx(tx, p.id, currentCity);
       }
 
       return {
@@ -1090,6 +1123,7 @@ export class WorldService {
   private extractCargo(
     playerId: string,
     dbCargo?: unknown,
+    persistCache = true,
   ): Record<MarketGoodId, number> {
     const base: Record<MarketGoodId, number> = {
       relojes_lujo: 0,
@@ -1106,7 +1140,9 @@ export class WorldService {
           base[key] = Math.floor(val);
         }
       }
-      this.marketCargo.set(playerId, base);
+      if (persistCache) {
+        this.setMarketCargoCache(playerId, base);
+      }
       return base;
     }
 
@@ -1114,7 +1150,9 @@ export class WorldService {
     if (mem) {
       return { ...base, ...mem };
     }
-    this.marketCargo.set(playerId, base);
+    if (persistCache) {
+      this.setMarketCargoCache(playerId, base);
+    }
     return base;
   }
 
@@ -1174,7 +1212,17 @@ export class WorldService {
     this.antiCheat?.assertFinitePositive(dto.quantity, 'quantity', 1000);
 
     const result = await this.prisma.$transaction(async (tx) => {
-      const p = await tx.player.findUnique({ where: { userId } });
+      const initial = await tx.player.findUnique({
+        where: { userId },
+        select: { id: true },
+      });
+      if (!initial) throw new NotFoundException('Player not found');
+
+      if (typeof (tx as { $queryRaw?: unknown }).$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT id FROM public.players WHERE id = ${initial.id} FOR UPDATE`;
+      }
+
+      const p = await tx.player.findUnique({ where: { id: initial.id } });
       if (!p) throw new NotFoundException('Player not found');
       this.assertNotJailed(p.jailUntil);
 
@@ -1184,7 +1232,7 @@ export class WorldService {
       const hourBucket = this.getHourWindowBucket();
       const unitPrice = this.computeGoodPrice(good, city, hourBucket);
       const baseAmount = Math.round(unitPrice * dto.quantity * 100) / 100;
-      const cargo = this.extractCargo(p.id, p.marketCargo);
+      const cargo = this.extractCargo(p.id, p.marketCargo, false);
 
       if (dto.action === 'BUY') {
         const nextCargo = {
@@ -1205,8 +1253,6 @@ export class WorldService {
           );
         }
 
-        this.marketCargo.set(p.id, nextCargo);
-
         await tx.transactionLog.create({
           data: {
             playerId: p.id,
@@ -1220,6 +1266,7 @@ export class WorldService {
 
         return {
           playerId: p.id,
+          nextCargo,
           payload: {
             action: 'BUY' as const,
             goodId: good.id,
@@ -1252,7 +1299,6 @@ export class WorldService {
         ...cargo,
         [dto.goodId]: currentOwned - dto.quantity,
       };
-      this.marketCargo.set(p.id, nextCargo);
 
       const updated = await tx.player.update({
         where: { id: p.id },
@@ -1275,6 +1321,7 @@ export class WorldService {
 
       return {
         playerId: p.id,
+        nextCargo,
         payload: {
           action: 'SELL' as const,
           goodId: good.id,
@@ -1288,6 +1335,7 @@ export class WorldService {
         },
       };
     });
+    this.setMarketCargoCache(result.playerId, result.nextCargo);
     if (this.engagementService) {
       await this.engagementService
         .recordProgress(result.playerId, 'trade')

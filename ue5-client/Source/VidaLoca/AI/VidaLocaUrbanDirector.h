@@ -39,6 +39,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|AI")
 	void ReconcileWantedLevel(int32 NewWantedLevel);
 
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|AI")
+	void NotifyGunshot(const FVector& ShotOriginCm, AActor* InstigatorActor = nullptr);
+
 private:
 	UPROPERTY()
 	TArray<TObjectPtr<AVidaLocaNpcCharacter>> CivilianPool;

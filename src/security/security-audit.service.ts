@@ -59,10 +59,14 @@ export class SecurityAuditService {
     return createHmac('sha256', pepper).update(raw).digest('hex');
   }
 
-  async logEvent(input: SecurityAuditEntryInput): Promise<void> {
+  async logEvent(
+    input: SecurityAuditEntryInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<void> {
     try {
+      const client = tx ?? this.prisma;
       const repo = (
-        this.prisma as unknown as {
+        client as unknown as {
           securityAuditLog?: SecurityAuditDelegate;
         }
       )?.securityAuditLog;

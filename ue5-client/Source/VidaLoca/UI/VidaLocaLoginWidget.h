@@ -11,6 +11,7 @@ class VIDALOCA_API UVidaLocaLoginWidget : public UUserWidget
 
 public:
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Auth")
 	void SubmitEmailLogin(const FString& Email, const FString& Password);

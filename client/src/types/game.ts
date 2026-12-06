@@ -43,6 +43,7 @@ export interface Player {
   user?: {
     username: string;
     isGuest?: boolean;
+    role?: User['role'];
   };
   inventory?: InventoryItem[];
   vehicles?: PlayerVehicle[];
@@ -286,31 +287,39 @@ export interface WorldMapResponse {
   }>;
 }
 
-export interface WorldTravelResponse {
-  ok?: boolean;
-  fromId?: string;
-  destinationId: string;
-  highway?: string;
-  distanceKm?: number;
-  costEuros?: number;
-  durationMinutes?: number;
-  vehicleUsed?: string | null;
-  narrative?: string;
-  guardiaCivil?: {
-    encountered: boolean;
-    fined?: boolean;
-    fineEuros?: number;
-    heatDelta?: number;
-    message?: string;
-  } | null;
-  checkpoint?: {
-    triggered?: boolean;
-    outcome?: string;
-    fineEuros?: number;
-    message?: string;
-  } | null;
-  player?: Partial<Player>;
+export interface WorldTravelZoneRef {
+  id: string;
+  name: string;
+  city: string;
+  vibe?: CityLocation['vibe'];
+  lng?: number;
+  lat?: number;
+  description?: string;
 }
+
+export interface WorldTravelVehicleUsed {
+  mode: 'VEHICLE' | 'PUBLIC_TRANSPORT';
+  id: string | null;
+  name: string;
+  brand: string | null;
+  licensePlate: string | null;
+  speed: number | null;
+  condition: number | null;
+}
+
+export interface TravelResult {
+  from: WorldTravelZoneRef;
+  to: WorldTravelZoneRef;
+  distanceKm: number;
+  durationSec: number;
+  costEuros: number;
+  highway: string;
+  vehicleUsed: WorldTravelVehicleUsed | string | null;
+  narrative: string;
+  player: Partial<Player>;
+}
+
+export type WorldTravelResponse = TravelResult;
 
 export interface FactionInfo {
   id: FactionType;

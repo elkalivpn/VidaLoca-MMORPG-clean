@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import DeleteAccountClient from '@/components/DeleteAccountClient';
 
 export const metadata: Metadata = {
   title: 'Eliminación de Cuenta y Datos — VidaLoca MMORPG (+18)',
@@ -57,9 +58,11 @@ export default function DeleteAccountPage() {
             </p>
 
             <div className="mt-8 space-y-6">
+              <DeleteAccountClient />
+
               <section className="rounded-2xl border border-zinc-800/90 bg-zinc-950/60 p-5">
                 <h2 className="text-base font-black text-amber-300 sm:text-lg">
-                  1. Cómo solicitar el borrado definitivo de tu cuenta
+                  1. Soporte alternativo por correo (si no recuerdas tu acceso)
                 </h2>
                 <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-zinc-300">
                   <li>

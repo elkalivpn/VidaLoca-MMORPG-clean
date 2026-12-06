@@ -85,12 +85,12 @@ const DEFAULT_DISTRICTS: FlagshipDistrict[] = [
   },
 ];
 
-const API_BASE = (
-  process.env.NEXT_PUBLIC_API_URL ||
-  'https://vidaloca-mmorpg-clean-production.up.railway.app/api'
-)
+const CONFIGURED_API_BASE = (process.env.NEXT_PUBLIC_API_URL || '')
+  .trim()
   .replace(/\/+$/, '')
   .replace(/\/api$/, '');
+const FALLBACK_MANIFEST_URL =
+  'https://vidaloca-mmorpg-clean-production.up.railway.app/api/client/manifest';
 
 export default function DownloadPortalPage() {
   const [manifest, setManifest] = useState<ClientManifest | null>(null);
@@ -100,25 +100,36 @@ export default function DownloadPortalPage() {
 
   useEffect(() => {
     let active = true;
+    const fetchManifestFrom = async (url: string) => {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const json = (await res.json()) as {
+        success?: boolean;
+        data?: ClientManifest;
+      } & ClientManifest;
+      return json.data ?? json;
+    };
+
     const loadManifest = async () => {
-      try {
-        const res = await fetch(`${API_BASE}/api/client/manifest`);
-        if (!res.ok) {
-          if (active) setStatus('offline');
-          return;
+      const candidates = CONFIGURED_API_BASE
+        ? [`${CONFIGURED_API_BASE}/api/client/manifest`, FALLBACK_MANIFEST_URL]
+        : ['/api/client/manifest', FALLBACK_MANIFEST_URL];
+
+      for (const candidate of candidates) {
+        try {
+          const resolved = await fetchManifestFrom(candidate);
+          if (resolved && typeof resolved.engine === 'string') {
+            if (active) {
+              setManifest(resolved);
+              setStatus('online');
+            }
+            return;
+          }
+        } catch {
+          // Try next manifest endpoint
         }
-        const json = (await res.json()) as {
-          success?: boolean;
-          data?: ClientManifest;
-        } & ClientManifest;
-        const resolved = json.data ?? json;
-        if (active) {
-          setManifest(resolved);
-          setStatus('online');
-        }
-      } catch {
-        if (active) setStatus('offline');
       }
+      if (active) setStatus('offline');
     };
     void loadManifest();
     return () => {

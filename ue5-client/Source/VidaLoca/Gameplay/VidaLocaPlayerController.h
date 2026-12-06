@@ -38,6 +38,9 @@ private:
 	TObjectPtr<UInputAction> FireAction;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ReloadAction;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> InteractAction;
 
 	UPROPERTY(Transient)
@@ -67,7 +70,9 @@ private:
 	void OnAimStarted();
 	void OnAimCompleted();
 	void OnFireTriggered();
+	void OnReloadTriggered();
 	void OnInteractTriggered();
+	void OnTouchPressed(ETouchIndex::Type FingerIndex, FVector Location);
 	void OnWeapon1Triggered();
 	void OnWeapon2Triggered();
 	void OnSirenTriggered();

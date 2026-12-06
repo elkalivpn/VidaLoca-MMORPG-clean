@@ -30,10 +30,12 @@ export async function grantBattlePassXpTx(
     where: { playerId },
   });
 
+  const activeSeason = tx.battlePassSeason?.findFirst
+    ? await tx.battlePassSeason.findFirst({ where: { isActive: true } })
+    : null;
+
+  let seasonReset = false;
   if (!progress) {
-    const activeSeason = tx.battlePassSeason?.findFirst
-      ? await tx.battlePassSeason.findFirst({ where: { isActive: true } })
-      : null;
     if (!activeSeason || !tx.battlePassProgress.create) {
       return null;
     }
@@ -47,6 +49,16 @@ export async function grantBattlePassXpTx(
         rewardsClaimed: [],
       },
     });
+  } else if (activeSeason && progress.seasonId !== activeSeason.id) {
+    seasonReset = true;
+    progress = {
+      ...progress,
+      seasonId: activeSeason.id,
+      level: 1,
+      xp: 0,
+      isPremium: false,
+      rewardsClaimed: [],
+    };
   }
 
   let newLevel = progress.level;
@@ -69,6 +81,13 @@ export async function grantBattlePassXpTx(
     data: {
       xp: remaining,
       level: newLevel,
+      ...(seasonReset
+        ? {
+            seasonId: progress.seasonId,
+            isPremium: false,
+            rewardsClaimed: [],
+          }
+        : {}),
     },
   });
 }

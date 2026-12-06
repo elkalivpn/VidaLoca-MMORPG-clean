@@ -8,11 +8,12 @@ Este documento sirve como referencia principal para nuevos desarrolladores que s
 
 | Carpeta | Tecnología | Responsabilidad |
 |---|---|---|
-| `src/` | **NestJS 11 + TypeScript** | API REST (`/api/*`), WebSockets (`/game`), lógica de negocio, economía atómica y seguridad. |
+| `src/` | **NestJS 11 + TypeScript** | API REST (`/api/*`), WebSockets (`/game` Socket.IO y `/ws-native` RFC-6455 para UE5.5), lógica de negocio, economía atómica y seguridad. |
 | `client/` | **Next.js 15 + Tailwind + MapLibre GL + Three.js** | Interfaz web jugable (`/play` 3D StreetPlay con barra rápida móvil, Mapa de España, Mercado P2P, Clanes, Chat), landing SEO/PWA y consola operativa (`/admin`). |
+| `ue5-client/` | **Unreal Engine 5.5 (C++ / Lumen / Nanite / Chaos)** | **Cliente nativo principal** MMO online (Windows, macOS y Android AAB para Google Play) conectado por REST (`/api/*`) + WebSocket nativo (`/ws-native`). Ver `docs/ue5-production/`. |
 | `prisma/` | **Prisma 7 + tsx** | Esquema de datos (`schema.prisma`), cliente generado y seed idempotente (`seed.ts`). |
 | `supabase/` | **PostgreSQL DDL** | Script SQL completo (`vidaloca_full_schema.sql`) alineado 1:1 con `prisma/schema.prisma`. |
-| `game-client/` | **Godot 4** | Cliente nativo multiplataforma (Offline, LAN, Online MMO). |
+| `game-client/` | **Godot 4.3 (Legacy)** | Prototipo **legacy Offline / LAN**; el cliente nativo principal en producción es `ue5-client/` (Unreal Engine 5.5). |
 | `test/` | **Jest + Supertest** | Pruebas End-to-End (`/api/health`, guards JWT, DTO validation). |
 
 ---

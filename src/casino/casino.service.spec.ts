@@ -748,5 +748,61 @@ describe('CasinoService', () => {
         data: { vidaCoins: { decrement: 5 } },
       });
     });
+
+    it('treats expired VIP as non-VIP in getStatus and bet limits', async () => {
+      const expiredVipPlayer = {
+        ...basePlayer,
+        isVip: true,
+        vipExpiresAt: new Date(Date.now() - 60_000),
+        euros: 200000,
+      };
+      prisma.player.findUnique.mockResolvedValue(expiredVipPlayer);
+      prisma.transactionLog.findMany.mockResolvedValue([]);
+
+      const status = await service.getStatus('user-1');
+      expect(status.player.isVip).toBe(false);
+
+      await expect(
+        service.playRoulette('user-1', { bet: 30000, betType: 'RED' }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('returns active masked Blackjack hand via getActiveBlackjackHand or null when none', async () => {
+      expect(service.getActiveBlackjackHand('user-1')).toBeNull();
+
+      const card = (rank: string, value: number, suit = '♠'): PlayingCard => ({
+        rank,
+        suit,
+        value,
+      });
+      prisma.player.findUnique.mockResolvedValue(basePlayer);
+      prisma.player.updateMany.mockResolvedValue({ count: 1 });
+      jest
+        .spyOn(service as any, 'createShuffledDeck')
+        .mockReturnValue([
+          card('9', 9),
+          card('K', 10),
+          card('7', 7),
+          card('6', 6),
+          card('5', 5),
+        ]);
+
+      const started = await service.startBlackjack('user-1', { bet: 100 });
+      const active = service.getActiveBlackjackHand('user-1');
+
+      expect(active).toEqual({
+        handId: started.handId,
+        status: 'PLAYING',
+        currency: 'EUR',
+        bet: 100,
+        playerCards: started.playerCards,
+        dealerCards: [
+          started.dealerCards[0],
+          { rank: '?', suit: '♠', value: 0 },
+        ],
+        playerScore: started.playerScore,
+        dealerScore: started.dealerCards[0].value,
+      });
+    });
   });
 });

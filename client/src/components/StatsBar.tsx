@@ -59,10 +59,12 @@ export default function StatsBar({
   player,
   connected,
   onLogout,
+  onOpenVipShop,
 }: {
   player: Player | null;
   connected: boolean;
   onLogout: () => void;
+  onOpenVipShop?: () => void;
 }) {
   const [muted, setMuted] = useState(false);
 
@@ -110,13 +112,35 @@ export default function StatsBar({
       <span className="font-semibold text-amber-400">
         {player?.displayName}
       </span>
-      {isVipActive && (
-        <span
-          className="inline-flex items-center gap-1 rounded border border-amber-400/60 bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-bold text-amber-200"
-          title="Club VIP activo (+15% XP, +5% €/rentas, 3% tasa P2P)"
-        >
-          👑 VIP
-        </span>
+      {isVipActive ? (
+        onOpenVipShop ? (
+          <button
+            type="button"
+            onClick={onOpenVipShop}
+            className="inline-flex items-center gap-1 rounded border border-amber-400/60 bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-bold text-amber-200 hover:bg-amber-500/30"
+            title="Club VIP activo (+15% XP, +5% €/rentas, 3% tasa P2P) · Clic para renovar"
+          >
+            👑 VIP · Renovar VIP
+          </button>
+        ) : (
+          <span
+            className="inline-flex items-center gap-1 rounded border border-amber-400/60 bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-bold text-amber-200"
+            title="Club VIP activo (+15% XP, +5% €/rentas, 3% tasa P2P)"
+          >
+            👑 VIP
+          </span>
+        )
+      ) : (
+        onOpenVipShop && (
+          <button
+            type="button"
+            onClick={onOpenVipShop}
+            className="inline-flex items-center gap-1 rounded border border-amber-400/50 bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-200 hover:bg-amber-500/25"
+            title="Abrir Tienda del Club VIP"
+          >
+            👑 Hazte VIP
+          </button>
+        )
       )}
       {equippedChar && (
         <span

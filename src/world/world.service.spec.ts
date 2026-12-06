@@ -468,4 +468,100 @@ describe('WorldService', () => {
       );
     });
   });
+
+  describe('market locking and mission step cooldown', () => {
+    it('acquires FOR UPDATE lock in tradeMarket and only updates marketCargo after transaction commits', async () => {
+      const playerRow = {
+        id: 'player-lock',
+        userId: 'user-lock',
+        locationId: 'madrid_centro',
+        euros: 5000,
+        faction: 'CIVILIAN',
+        jailUntil: null,
+        marketCargo: {
+          relojes_lujo: 0,
+          tech_chips: 0,
+          aceite_gourmet: 0,
+          piezas_tuning: 0,
+        },
+      };
+      (prisma as any).$queryRaw = jest.fn().mockResolvedValue([]);
+      (prisma.player as any).updateMany = jest
+        .fn()
+        .mockResolvedValue({ count: 1 });
+      (prisma as any).transactionLog = {
+        create: jest.fn().mockRejectedValueOnce(new Error('DB failure')),
+      };
+      prisma.player.findUnique.mockResolvedValue(playerRow);
+
+      await expect(
+        service.tradeMarket('user-lock', {
+          goodId: 'aceite_gourmet',
+          action: 'BUY',
+          quantity: 2,
+        }),
+      ).rejects.toThrow('DB failure');
+
+      expect((prisma as any).$queryRaw).toHaveBeenCalledTimes(1);
+      expect(
+        (
+          service as unknown as { marketCargo: Map<string, unknown> }
+        ).marketCargo.get('player-lock'),
+      ).toBeUndefined();
+    });
+
+    it('enforces mission minStepSeconds/lastStepAt cooldown and uses Math.ceil(100/steps) in performAction', async () => {
+      jest.spyOn(Math, 'random').mockReturnValue(0.99); // ensure action succeeds
+      const playerRow = {
+        id: 'player-m',
+        userId: 'user-m',
+        level: 5,
+        xp: 100,
+        euros: 500,
+        reputation: 10,
+        heat: 0,
+        locationId: 'madrid_centro',
+        faction: 'CIVILIAN',
+        jailUntil: null,
+      };
+      prisma.player.findUnique.mockResolvedValue(playerRow);
+      prisma.player.update.mockResolvedValue(playerRow);
+
+      const recentMission = {
+        id: 'pm-cooldown',
+        progress: 0,
+        lastStepAt: new Date(), // just stepped -> should NOT advance
+        template: {
+          mode: 'ONLINE_SOLO',
+          city: 'Madrid',
+          requiredSteps: 3,
+          difficulty: 'EASY',
+          requirement: { minStepSeconds: 15 },
+        },
+      };
+      (prisma as any).playerMission = {
+        findMany: jest.fn().mockResolvedValueOnce([recentMission]),
+        update: jest.fn().mockResolvedValue({}),
+      };
+
+      await service.performAction('user-m', 'trabajo_legal');
+      expect((prisma as any).playerMission.update).not.toHaveBeenCalled();
+
+      // Now mission is ready to step -> uses Math.ceil(100 / 3) = 34
+      const readyMission = {
+        ...recentMission,
+        lastStepAt: new Date(Date.now() - 20_000),
+      };
+      (prisma as any).playerMission.findMany.mockResolvedValueOnce([
+        readyMission,
+      ]);
+      await service.performAction('user-m', 'trabajo_legal');
+      expect((prisma as any).playerMission.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'pm-cooldown' },
+          data: expect.objectContaining({ progress: 34 }),
+        }),
+      );
+    });
+  });
 });

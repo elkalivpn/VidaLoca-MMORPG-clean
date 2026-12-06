@@ -64,9 +64,51 @@ def create_wet_asphalt_master_material() -> unreal.Material:
     clear_coat_rough.set_editor_property("parameter_name", "RainClearCoatRoughness")
     clear_coat_rough.set_editor_property("default_value", 0.04)
 
+    # Rain-ripple procedural normal expression (drives MP_NORMAL for nocturnal wet reflections)
+    tex_coord = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -980, -80)
+    ripple_scale = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -980, -180)
+    ripple_scale.set_editor_property("parameter_name", "RainRippleScale")
+    ripple_scale.set_editor_property("default_value", 14.0)
+
+    scaled_uv = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -780, -120)
+    mel.connect_material_expressions(tex_coord, "", scaled_uv, "A")
+    mel.connect_material_expressions(ripple_scale, "", scaled_uv, "B")
+
+    time_expr = mel.create_material_expression(mat, unreal.MaterialExpressionTime, -980, 40)
+    ripple_speed = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -980, 140)
+    ripple_speed.set_editor_property("parameter_name", "RainRippleSpeed")
+    ripple_speed.set_editor_property("default_value", 2.5)
+
+    time_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -780, 70)
+    mel.connect_material_expressions(time_expr, "", time_mul, "A")
+    mel.connect_material_expressions(ripple_speed, "", time_mul, "B")
+
+    ripple_phase = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -620, -40)
+    mel.connect_material_expressions(scaled_uv, "", ripple_phase, "A")
+    mel.connect_material_expressions(time_mul, "", ripple_phase, "B")
+
+    ripple_sine = mel.create_material_expression(mat, unreal.MaterialExpressionSine, -470, -40)
+    mel.connect_material_expressions(ripple_phase, "", ripple_sine, "")
+
+    ripple_strength = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -470, 50)
+    ripple_strength.set_editor_property("parameter_name", "RainRippleStrength")
+    ripple_strength.set_editor_property("default_value", 0.18)
+
+    ripple_xy = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -320, -20)
+    mel.connect_material_expressions(ripple_sine, "", ripple_xy, "A")
+    mel.connect_material_expressions(ripple_strength, "", ripple_xy, "B")
+
+    normal_z = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -320, 70)
+    normal_z.set_editor_property("r", 1.0)
+
+    ripple_normal = mel.create_material_expression(mat, unreal.MaterialExpressionAppendVector, -160, 0)
+    mel.connect_material_expressions(ripple_xy, "", ripple_normal, "A")
+    mel.connect_material_expressions(normal_z, "", ripple_normal, "B")
+
     mel.connect_material_property(base_color, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(rough_lerp, "", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.connect_material_property(specular, "", unreal.MaterialProperty.MP_SPECULAR)
+    mel.connect_material_property(ripple_normal, "", unreal.MaterialProperty.MP_NORMAL)
     mel.connect_material_property(clear_coat, "", unreal.MaterialProperty.MP_CUSTOM_DATA0)
     mel.connect_material_property(clear_coat_rough, "", unreal.MaterialProperty.MP_CUSTOM_DATA1)
 
@@ -77,7 +119,7 @@ def create_wet_asphalt_master_material() -> unreal.Material:
     return mat
 
 
-def create_gran_via_instance(master_mat: unreal.Material) -> None:
+def create_gran_via_instance(master_mat: unreal.Material) -> unreal.MaterialInstanceConstant:
     asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
     inst_path = f"{MATERIALS_DIR}/{INSTANCE_NAME}"
 
@@ -97,8 +139,12 @@ def create_gran_via_instance(master_mat: unreal.Material) -> None:
     mel.set_material_instance_scalar_parameter_value(inst, "WetPuddleRoughness", 0.06)
     mel.set_material_instance_scalar_parameter_value(inst, "DryAsphaltRoughness", 0.58)
     mel.set_material_instance_scalar_parameter_value(inst, "RainClearCoat", 0.72)
+    mel.set_material_instance_scalar_parameter_value(inst, "RainRippleScale", 16.0)
+    mel.set_material_instance_scalar_parameter_value(inst, "RainRippleSpeed", 2.8)
+    mel.set_material_instance_scalar_parameter_value(inst, "RainRippleStrength", 0.22)
     unreal.EditorAssetLibrary.save_loaded_asset(inst)
     unreal.log(f"[VidaLoca] Gran Via wet asphalt instance ready: {inst_path}")
+    return inst
 
 
 def main() -> None:

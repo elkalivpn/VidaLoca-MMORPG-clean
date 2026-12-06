@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -361,5 +362,152 @@ describe('AuthService (Guest Mode, Referrals, Legal Consent & Password Reset)', 
         where: { userId: 'u-1', revokedAt: null },
       }),
     );
+  });
+
+  it('deleteAccount requires valid password for non-guest, transfers clan leadership, purges vault/logs, and logs anonymized audit', async () => {
+    const hashed = await bcrypt.hash('SecretPass1', 4);
+    const fullPrisma = {
+      ...prisma,
+      user: {
+        ...prisma.user,
+        delete: jest.fn().mockResolvedValue({ id: 'u-del' }),
+      },
+      clan: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'clan-1',
+          leaderId: 'p-del',
+          members: [
+            {
+              id: 'cm-leader',
+              playerId: 'p-del',
+              role: 'LEADER',
+              joinedAt: new Date('2026-01-01'),
+            },
+            {
+              id: 'cm-member',
+              playerId: 'p-member',
+              role: 'MEMBER',
+              joinedAt: new Date('2026-01-05'),
+            },
+            {
+              id: 'cm-officer',
+              playerId: 'p-officer',
+              role: 'OFFICER',
+              joinedAt: new Date('2026-01-06'),
+            },
+          ],
+        }),
+        update: jest.fn().mockResolvedValue({}),
+        delete: jest.fn().mockResolvedValue({}),
+      },
+      clanMember: {
+        update: jest.fn().mockResolvedValue({}),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      territory: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      clanTerritory: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      transactionLog: {
+        ...prisma.transactionLog,
+        deleteMany: jest.fn().mockResolvedValue({ count: 3 }),
+      },
+    };
+    fullPrisma.$transaction = jest.fn((cb: (tx: unknown) => unknown) =>
+      cb(fullPrisma),
+    );
+    const auditMock = { logEvent: jest.fn().mockResolvedValue(undefined) };
+    const vaultMock = {
+      purgeOwnerRecordsTx: jest.fn().mockResolvedValue(2),
+    };
+    const deleteSvc = new AuthService(
+      fullPrisma as unknown as PrismaService,
+      { signAsync: jest.fn() } as unknown as JwtService,
+      { get: jest.fn() } as unknown as ConfigService,
+      auditMock as never,
+      vaultMock as never,
+    );
+
+    fullPrisma.user.findUnique.mockResolvedValue({
+      id: 'u-del',
+      isGuest: false,
+      password: hashed,
+      player: { id: 'p-del' },
+    });
+
+    await expect(deleteSvc.deleteAccount('u-del')).rejects.toThrow(
+      UnauthorizedException,
+    );
+    await expect(deleteSvc.deleteAccount('u-del', 'WrongPass')).rejects.toThrow(
+      UnauthorizedException,
+    );
+
+    const res = await deleteSvc.deleteAccount(
+      'u-del',
+      'SecretPass1',
+      '1.2.3.4',
+    );
+    expect(res.deleted).toBe(true);
+    expect(fullPrisma.refreshToken.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'u-del', revokedAt: null },
+      }),
+    );
+    expect(fullPrisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'u-del' },
+      data: { tokenVersion: { increment: 1 } },
+    });
+    expect(fullPrisma.clanMember.update).toHaveBeenCalledWith({
+      where: { id: 'cm-officer' },
+      data: { role: 'LEADER' },
+    });
+    expect(fullPrisma.clan.update).toHaveBeenCalledWith({
+      where: { id: 'clan-1' },
+      data: { leaderId: 'p-officer' },
+    });
+    expect(fullPrisma.transactionLog.deleteMany).toHaveBeenCalledWith({
+      where: { playerId: 'p-del' },
+    });
+    expect(vaultMock.purgeOwnerRecordsTx).toHaveBeenCalledWith(
+      fullPrisma,
+      'u-del',
+    );
+    expect(fullPrisma.user.delete).toHaveBeenCalledWith({
+      where: { id: 'u-del' },
+    });
+    expect(auditMock.logEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: null,
+        eventType: 'AUTH_ACCOUNT_DELETED',
+      }),
+      fullPrisma,
+    );
+
+    // Guest account deletes immediately without password and disbands sole-member clan
+    fullPrisma.user.findUnique.mockResolvedValueOnce({
+      id: 'u-guest-del',
+      isGuest: true,
+      password: 'ignored',
+      player: { id: 'p-guest-del' },
+    });
+    fullPrisma.clan.findFirst.mockResolvedValueOnce({
+      id: 'clan-solo',
+      leaderId: 'p-guest-del',
+      members: [
+        {
+          id: 'cm-solo',
+          playerId: 'p-guest-del',
+          role: 'LEADER',
+          joinedAt: new Date('2026-01-01'),
+        },
+      ],
+    });
+    const guestRes = await deleteSvc.deleteAccount('u-guest-del');
+    expect(guestRes.deleted).toBe(true);
+    expect(fullPrisma.clan.delete).toHaveBeenCalledWith({
+      where: { id: 'clan-solo' },
+    });
   });
 });

@@ -12,6 +12,7 @@ import { AntiCheatService } from '../security/anti-cheat.service';
 import { calculateLevelFromXp } from '../common/utils/level.util';
 import { grantBattlePassXpTx } from '../common/utils/battle-pass.util';
 import { roundEuros, toEuros } from '../common/utils/money.util';
+import { isPlayerVipActive } from '../common/utils/vip.util';
 import {
   BlackjackActionDto,
   BlackjackStartDto,
@@ -269,11 +270,35 @@ export class CasinoService {
       player: {
         euros: player.euros,
         vidaCoins: player.vidaCoins,
-        isVip: player.isVip,
+        isVip: isPlayerVipActive(player),
         heat: player.heat,
         level: player.level,
       },
       recentPlays,
+    };
+  }
+
+  getActiveBlackjackHand(userId: string) {
+    this.cleanupStaleHands();
+    let latest: BlackjackHand | null = null;
+    for (const hand of this.blackjackHands.values()) {
+      if (hand.userId === userId) {
+        if (!latest || hand.createdAt > latest.createdAt) {
+          latest = hand;
+        }
+      }
+    }
+    if (!latest) return null;
+
+    return {
+      handId: latest.handId,
+      status: 'PLAYING' as const,
+      currency: latest.currency,
+      bet: latest.bet,
+      playerCards: latest.playerCards,
+      dealerCards: [latest.dealerCards[0], { rank: '?', suit: '♠', value: 0 }],
+      playerScore: this.calculateHandScore(latest.playerCards),
+      dealerScore: latest.dealerCards[0].value,
     };
   }
 
@@ -296,7 +321,11 @@ export class CasinoService {
       }
       this.assertNotJailed(player.jailUntil);
 
-      const bet = this.normalizeAndValidateBet(dto.bet, player.isVip, currency);
+      const bet = this.normalizeAndValidateBet(
+        dto.bet,
+        isPlayerVipActive(player),
+        currency,
+      );
       this.antiCheat?.assertActionCooldown(userId, 'casino_bet', 350);
 
       await this.debitStakeTx(tx, userId, bet, currency, 'apostar');
@@ -426,7 +455,11 @@ export class CasinoService {
       }
       this.assertNotJailed(player.jailUntil);
 
-      const bet = this.normalizeAndValidateBet(dto.bet, player.isVip, currency);
+      const bet = this.normalizeAndValidateBet(
+        dto.bet,
+        isPlayerVipActive(player),
+        currency,
+      );
       this.antiCheat?.assertActionCooldown(userId, 'casino_bet', 350);
 
       await this.debitStakeTx(tx, userId, bet, currency, 'apostar');
@@ -538,7 +571,11 @@ export class CasinoService {
       }
       this.assertNotJailed(player.jailUntil);
 
-      const bet = this.normalizeAndValidateBet(dto.bet, player.isVip, currency);
+      const bet = this.normalizeAndValidateBet(
+        dto.bet,
+        isPlayerVipActive(player),
+        currency,
+      );
       this.antiCheat?.assertActionCooldown(userId, 'casino_bet', 350);
 
       await this.debitStakeTx(tx, userId, bet, currency, 'apostar');

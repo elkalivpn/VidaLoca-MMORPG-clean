@@ -119,6 +119,7 @@ export class RealtimeGateway
   private readonly CHAT_RATE_LIMIT_MS = 500;
   private readonly COMBAT_FIRE_RATE_LIMIT_MS = 180;
   private readonly COMBAT_PVP_RATE_LIMIT_MS = 350;
+  private readonly PVP_KO_COOLDOWN_MS = 60_000;
   private readonly MAX_SPEED_UNITS_PER_SEC = 60;
   private readonly TICK_INTERVAL_MS = 100;
 
@@ -130,6 +131,8 @@ export class RealtimeGateway
   private lastCombatFireAt = new Map<string, number>();
   /** socketId → last combat:pvp-hit timestamp (ms) */
   private lastCombatPvpAt = new Map<string, number>();
+  /** targetPlayerId → last PvP KO timestamp (ms) */
+  private lastVictimKoAt = new Map<string, number>();
   /** Zonas con movimiento pendiente de emitir en el siguiente tick */
   private dirtyZones = new Set<string>();
   private worldEventTimer?: ReturnType<typeof setInterval>;
@@ -722,31 +725,32 @@ export class RealtimeGateway
       return { ok: false, reason: 'rate_limited' };
     }
 
-    // Anti-cheat server-authoritative: velocidad máxima 60 unidades/seg
-    const dtSeconds =
-      entry.lastMoveAt > 0 ? Math.min((now - entry.lastMoveAt) / 1000, 1) : 1;
-    const distance = Math.hypot(
-      body.x - entry.x,
-      body.y - entry.y,
-      body.z - entry.z,
-    );
-    const maxAllowedDistance = this.MAX_SPEED_UNITS_PER_SEC * dtSeconds;
-
-    if (distance > maxAllowedDistance) {
-      this.logger.warn(
-        `Rejected move for ${entry.displayName}: distance=${distance.toFixed(2)} > max=${maxAllowedDistance.toFixed(2)}`,
+    // Anti-cheat server-authoritative: velocidad máxima 60 unidades/seg (skip delta on first move after spawn/zone join)
+    if (entry.lastMoveAt > 0) {
+      const dtSeconds = Math.min((now - entry.lastMoveAt) / 1000, 1);
+      const distance = Math.hypot(
+        body.x - entry.x,
+        body.y - entry.y,
+        body.z - entry.z,
       );
-      void this.antiCheat
-        ?.recordViolation({
-          userId: client.userId,
-          playerId: client.playerId,
-          rule: distance > maxAllowedDistance * 4 ? 'TELEPORT' : 'SPEEDHACK',
-          evidence: { distance, maxAllowedDistance },
-        })
-        .then(({ shouldDisconnect }) => {
-          if (shouldDisconnect) client.disconnect(true);
-        });
-      return { ok: false, reason: 'speed_limit_exceeded' };
+      const maxAllowedDistance = this.MAX_SPEED_UNITS_PER_SEC * dtSeconds;
+
+      if (distance > maxAllowedDistance) {
+        this.logger.warn(
+          `Rejected move for ${entry.displayName}: distance=${distance.toFixed(2)} > max=${maxAllowedDistance.toFixed(2)}`,
+        );
+        void this.antiCheat
+          ?.recordViolation({
+            userId: client.userId,
+            playerId: client.playerId,
+            rule: distance > maxAllowedDistance * 4 ? 'TELEPORT' : 'SPEEDHACK',
+            evidence: { distance, maxAllowedDistance },
+          })
+          .then(({ shouldDisconnect }) => {
+            if (shouldDisconnect) client.disconnect(true);
+          });
+        return { ok: false, reason: 'speed_limit_exceeded' };
+      }
     }
 
     entry.x = body.x;
@@ -899,7 +903,17 @@ export class RealtimeGateway
     if (targetEntry.hp <= 0) {
       knockout = true;
       targetEntry.hp = 100;
-      if (this.worldService) {
+      const lastKo = this.lastVictimKoAt.get(targetEntry.playerId) ?? 0;
+      const onKoCooldown = lastKo > 0 && now - lastKo < this.PVP_KO_COOLDOWN_MS;
+      if (!onKoCooldown && this.worldService) {
+        this.lastVictimKoAt.set(targetEntry.playerId, now);
+        if (this.lastVictimKoAt.size > 2000) {
+          for (const [pid, ts] of this.lastVictimKoAt.entries()) {
+            if (now - ts >= this.PVP_KO_COOLDOWN_MS) {
+              this.lastVictimKoAt.delete(pid);
+            }
+          }
+        }
         try {
           const koRes = await this.worldService.resolvePvpKnockout(
             entry.userId,
@@ -1034,6 +1048,7 @@ export class RealtimeGateway
       ).catch(() => undefined);
     }
     this.presence.clear();
+    this.lastVictimKoAt.clear();
   }
 
   flushWorldSnapshots() {

@@ -12,11 +12,12 @@ import VipShowcaseSection from '@/components/VipShowcaseSection';
 import AgeGateModal from '@/components/AgeGateModal';
 import SceneGallerySection from '@/components/SceneGallerySection';
 
-import type { Player } from '@/types/game';
+import type { Player, User } from '@/types/game';
 
 type AuthResult = {
   accessToken: string;
-  user?: { player?: Player | null; username?: string; isGuest?: boolean };
+  refreshToken?: string;
+  user?: (Partial<User> & { player?: Player | null }) | null;
 };
 
 interface BeforeInstallPromptEvent extends Event {
@@ -496,7 +497,17 @@ export default function HomePage() {
             })
       ) as AuthResult;
       const player = data.user?.player ?? null;
-      setAuth(data.accessToken, player);
+      const resolvedUser: User | null =
+        data.user?.id && data.user?.role
+          ? {
+              id: data.user.id,
+              email: data.user.email ?? email,
+              username: data.user.username ?? username,
+              role: data.user.role,
+              isGuest: data.user.isGuest,
+            }
+          : null;
+      setAuth(data.accessToken, player, data.refreshToken ?? null, resolvedUser);
       router.push('/play');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error de autenticación');
@@ -515,7 +526,17 @@ export default function HomePage() {
           : {}),
       })) as AuthResult;
       const player = data.user?.player ?? null;
-      setAuth(data.accessToken, player);
+      const resolvedUser: User | null =
+        data.user?.id && data.user?.role
+          ? {
+              id: data.user.id,
+              email: data.user.email ?? '',
+              username: data.user.username ?? 'invitado',
+              role: data.user.role,
+              isGuest: data.user.isGuest ?? true,
+            }
+          : null;
+      setAuth(data.accessToken, player, data.refreshToken ?? null, resolvedUser);
       router.push('/play');
     } catch (err: unknown) {
       setError(
@@ -887,14 +908,16 @@ export default function HomePage() {
                 href="#ciudades"
                 className="rounded-xl border border-zinc-800/80 bg-zinc-950/60 px-3 py-2.5 backdrop-blur-sm transition hover:border-amber-500/40"
               >
-                <p className="text-lg font-black text-amber-400">6</p>
-                <p className="text-[11px] text-zinc-400">Ciudades Vivas</p>
+                <p className="text-lg font-black text-amber-400">32 · 27</p>
+                <p className="text-[11px] text-zinc-400">
+                  32 Distritos · 27 Ciudades
+                </p>
               </a>
               <a
                 href="#flota"
                 className="rounded-xl border border-zinc-800/80 bg-zinc-950/60 px-3 py-2.5 backdrop-blur-sm transition hover:border-sky-500/40"
               >
-                <p className="text-lg font-black text-sky-400">44</p>
+                <p className="text-lg font-black text-sky-400">46</p>
                 <p className="text-[11px] text-zinc-400">Vehículos (8 VIP)</p>
               </a>
               <a

@@ -13,6 +13,7 @@ import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { SecurityAuditService } from '../security/security-audit.service';
+import { VaultService } from '../security/vault.service';
 import {
   RegisterDto,
   LoginDto,
@@ -35,6 +36,7 @@ export class AuthService {
     private jwtService: JwtService,
     private configService: ConfigService,
     @Optional() private auditService?: SecurityAuditService,
+    @Optional() private vaultService?: VaultService,
   ) {}
 
   private hashToken(rawToken: string): string {
@@ -888,6 +890,134 @@ export class AuthService {
       username: user.username,
       role: user.role,
       player: user.player,
+    };
+  }
+
+  /**
+   * Permanently deletes a user account and associated personal data (GDPR Art. 17).
+   */
+  async deleteAccount(userId: string, password?: string, ip?: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { player: true },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    if (!user.isGuest) {
+      if (!password || typeof password !== 'string') {
+        throw new UnauthorizedException(
+          'Contraseña requerida para eliminar la cuenta',
+        );
+      }
+      const isValid = await bcrypt.compare(password, user.password);
+      if (!isValid) {
+        throw new UnauthorizedException('Contraseña incorrecta');
+      }
+    }
+
+    const now = new Date();
+    const rankOrder: Record<string, number> = {
+      LEADER: 0,
+      OFFICER: 1,
+      MEMBER: 2,
+      RECRUIT: 3,
+    };
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+
+      await tx.user.update({
+        where: { id: userId },
+        data: { tokenVersion: { increment: 1 } },
+      });
+
+      if (user.player) {
+        const playerId = user.player.id;
+
+        const ledClan = await tx.clan.findFirst({
+          where: { leaderId: playerId },
+          include: {
+            members: {
+              orderBy: { joinedAt: 'asc' },
+            },
+          },
+        });
+
+        if (ledClan) {
+          const successors = (ledClan.members ?? [])
+            .filter((m) => m.playerId !== playerId)
+            .sort((a, b) => {
+              const rankDiff =
+                (rankOrder[a.role] ?? 99) - (rankOrder[b.role] ?? 99);
+              if (rankDiff !== 0) return rankDiff;
+              return (
+                new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime()
+              );
+            });
+
+          if (successors.length > 0) {
+            const nextLeader = successors[0];
+            await tx.clanMember.update({
+              where: { id: nextLeader.id },
+              data: { role: 'LEADER' },
+            });
+            await tx.clan.update({
+              where: { id: ledClan.id },
+              data: { leaderId: nextLeader.playerId },
+            });
+          } else {
+            await tx.territory.updateMany({
+              where: { controllerId: ledClan.id },
+              data: { controllerId: null },
+            });
+            await tx.clanTerritory.deleteMany({
+              where: { clanId: ledClan.id },
+            });
+            await tx.clanMember.deleteMany({
+              where: { clanId: ledClan.id },
+            });
+            await tx.clan.delete({ where: { id: ledClan.id } });
+          }
+        }
+
+        await tx.transactionLog.deleteMany({
+          where: { playerId },
+        });
+      }
+
+      const vaultRecordsPurged = this.vaultService
+        ? await this.vaultService.purgeOwnerRecordsTx(tx, userId)
+        : 0;
+
+      await tx.user.delete({
+        where: { id: userId },
+      });
+
+      await this.auditService?.logEvent(
+        {
+          actorId: null,
+          eventType: 'AUTH_ACCOUNT_DELETED',
+          severity: 'INFO',
+          ip,
+          details: {
+            wasGuest: user.isGuest,
+            hadPlayer: Boolean(user.player),
+            vaultRecordsPurged,
+          },
+        },
+        tx,
+      );
+    });
+
+    return {
+      deleted: true,
+      message: 'Cuenta y datos personales eliminados permanentemente.',
     };
   }
 }

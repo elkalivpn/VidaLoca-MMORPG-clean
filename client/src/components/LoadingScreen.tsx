@@ -92,6 +92,10 @@ export default function LoadingScreen({
   const [readyClips, setReadyClips] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
+    setReadyClips({});
+  }, [sceneIndex]);
+
+  useEffect(() => {
     if (zoneName) {
       setSceneIndex(resolveInitialSceneIndex(zoneName));
     }
@@ -167,6 +171,20 @@ export default function LoadingScreen({
               {!clipFailed && isActive && (
                 <video
                   key={scene.clip}
+                  ref={(el) => {
+                    if (el) {
+                      const p = el.play();
+                      if (p && typeof p.catch === 'function') {
+                        p.catch(() => {
+                          setReadyClips((prev) =>
+                            prev[scene.id]
+                              ? { ...prev, [scene.id]: false }
+                              : prev,
+                          );
+                        });
+                      }
+                    }
+                  }}
                   src={scene.clip}
                   poster={scene.image}
                   autoPlay
@@ -174,7 +192,17 @@ export default function LoadingScreen({
                   loop
                   playsInline
                   preload="metadata"
-                  onCanPlay={() => {
+                  onCanPlay={(e) => {
+                    const p = e.currentTarget.play();
+                    if (p && typeof p.catch === 'function') {
+                      p.catch(() => {
+                        setReadyClips((prev) =>
+                          prev[scene.id]
+                            ? { ...prev, [scene.id]: false }
+                            : prev,
+                        );
+                      });
+                    }
                     setReadyClips((prev) =>
                       prev[scene.id] ? prev : { ...prev, [scene.id]: true },
                     );

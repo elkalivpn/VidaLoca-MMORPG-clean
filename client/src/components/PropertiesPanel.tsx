@@ -5,7 +5,11 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/store/auth';
 import type { PlayerProperty, PropertyTemplate } from '@/types/game';
 
-export default function PropertiesPanel() {
+export default function PropertiesPanel({
+  onOpenVipShop,
+}: {
+  onOpenVipShop?: () => void;
+}) {
   const { token, player, refreshPlayer } = useAuth();
   const [mine, setMine] = useState<PlayerProperty[]>([]);
   const [catalog, setCatalog] = useState<PropertyTemplate[]>([]);
@@ -325,9 +329,19 @@ export default function PropertiesPanel() {
                     </div>
                   </div>
                   {vipLocked ? (
-                    <span className="rounded border border-amber-500/40 bg-zinc-900 px-2.5 py-1 text-xs text-amber-300 shrink-0">
-                      Requiere Club VIP
-                    </span>
+                    onOpenVipShop ? (
+                      <button
+                        type="button"
+                        onClick={onOpenVipShop}
+                        className="rounded-md border border-amber-400/60 bg-amber-500/20 px-2.5 py-1 text-xs font-bold text-amber-200 hover:bg-amber-500/30 shrink-0"
+                      >
+                        👑 Hazte VIP
+                      </button>
+                    ) : (
+                      <span className="rounded border border-amber-500/40 bg-zinc-900 px-2.5 py-1 text-xs text-amber-300 shrink-0">
+                        Requiere Club VIP
+                      </span>
+                    )
                   ) : (
                     <button
                       type="button"

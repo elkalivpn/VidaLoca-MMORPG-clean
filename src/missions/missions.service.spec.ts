@@ -418,4 +418,71 @@ describe('MissionsService (Story, Online Solo, Online Co-op & Optional Choice)',
       }),
     );
   });
+
+  it('computes VIP reward multipliers individually per ONLINE_COOP participant', async () => {
+    const vipLeader = {
+      ...playerOne,
+      isVip: true,
+      vipExpiresAt: new Date(Date.now() + 86_400_000),
+    };
+    const nonVipMate = {
+      ...playerTwo,
+      isVip: false,
+      vipExpiresAt: null,
+    };
+
+    prisma.player.findUnique
+      .mockResolvedValueOnce(vipLeader)
+      .mockResolvedValueOnce(nonVipMate);
+    prisma.playerMission.findUnique.mockResolvedValue({
+      id: 'pm-coop-vip-leak',
+      playerId: vipLeader.id,
+      templateId: coopTemplate.id,
+      status: MissionStatus.COMPLETED,
+      progress: 100,
+      squadCode: 'VL-VIP999',
+      coOpParticipants: [
+        {
+          playerId: vipLeader.id,
+          userId: vipLeader.userId,
+          displayName: vipLeader.displayName,
+          role: 'LEADER',
+        },
+        {
+          playerId: nonVipMate.id,
+          userId: nonVipMate.userId,
+          displayName: nonVipMate.displayName,
+          role: 'MEMBER',
+        },
+      ],
+      template: coopTemplate,
+    });
+    prisma.completedMission.findFirst.mockResolvedValue(null);
+    prisma.playerMission.updateMany.mockResolvedValue({ count: 1 });
+    prisma.player.update.mockImplementation(({ where, data }: any) =>
+      Promise.resolve({
+        ...(where.id === vipLeader.id ? vipLeader : nonVipMate),
+        xp: data.xp,
+        level: data.level,
+      }),
+    );
+
+    const res = await service.claimReward('user-1', 'pm-coop-vip-leak');
+
+    // VIP leader gets 1500 * 1.2 * 1.05 = 1890 EUR, 400 * 1.2 * 1.15 = 552 XP
+    expect(res.rewards.euros).toBe(1890);
+    expect(res.rewards.xp).toBe(552);
+    expect(res.rewards.vipBonusApplied).toBe(true);
+
+    // Non-VIP teammate gets only Co-op bonus: 1500 * 1.2 = 1800 EUR, 400 * 1.2 = 480 XP
+    expect(prisma.player.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: nonVipMate.id },
+        data: expect.objectContaining({
+          euros: { increment: 1800 },
+          xp: nonVipMate.xp + 480,
+        }),
+      }),
+    );
+  });
 });

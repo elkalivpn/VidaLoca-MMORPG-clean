@@ -29,10 +29,12 @@ export default function InventoryPanel() {
   const [catalog, setCatalog] = useState<ItemTemplate[]>([]);
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState('');
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
+    setLoadError('');
     try {
       const [data, shopData] = await Promise.all([
         api.inventory() as Promise<InventoryResponse>,
@@ -41,9 +43,12 @@ export default function InventoryPanel() {
       setItems(Array.isArray(data?.inventory) ? data.inventory : []);
       setWeapons(Array.isArray(data?.weapons) ? data.weapons : []);
       setCatalog(Array.isArray(shopData) ? shopData : []);
-    } catch {
-      setItems([]);
-      setWeapons([]);
+    } catch (e: unknown) {
+      setLoadError(
+        e instanceof Error
+          ? e.message
+          : 'No se pudo cargar el inventario. Inténtalo de nuevo.',
+      );
     }
   }, [token]);
 
@@ -213,6 +218,21 @@ export default function InventoryPanel() {
           </div>
         </div>
       </div>
+
+      {loadError && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/40 bg-red-950/30 px-3 py-2 text-xs text-red-200">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              void load();
+            }}
+            className="rounded border border-red-400/50 bg-red-500/20 px-2.5 py-1 font-semibold text-red-100 hover:bg-red-500/30"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
 
       {msg && (
         <div

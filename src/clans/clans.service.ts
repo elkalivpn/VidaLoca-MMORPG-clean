@@ -261,43 +261,47 @@ export class ClansService {
       );
     }
 
-    const territory = await this.prisma.territory.findUnique({
-      where: { id: territoryId },
-    });
-    if (!territory) throw new NotFoundException('Territorio no encontrado');
-
-    // Cost: 5000 euros from clan funds (or allow if funds low for early game)
-    const clan = await this.prisma.clan.findUnique({
-      where: { id: member.clanId },
-    });
-    if (!clan) throw new NotFoundException('Clan no encontrado');
-
-    if (territory.controllerId === clan.id) {
-      throw new BadRequestException('Tu clan ya controla este territorio');
-    }
-
-    const existingControl = await this.prisma.clanTerritory.findUnique({
-      where: { territoryId },
-    });
-    if (existingControl) {
-      const shieldMs = 2 * 60 * 60 * 1000;
-      const elapsed = Date.now() - existingControl.capturedAt.getTime();
-      if (elapsed < shieldMs) {
-        const minsLeft = Math.ceil((shieldMs - elapsed) / 60_000);
-        throw new BadRequestException(
-          `Territorio protegido tras conquista (${minsLeft} min restantes)`,
-        );
-      }
-    }
-
     const cost = 2500;
-    if (toEuros(clan.funds) < cost) {
-      throw new BadRequestException(
-        `El clan necesita al menos ${cost} € en fondos`,
-      );
-    }
 
     return this.prisma.$transaction(async (tx) => {
+      if (typeof (tx as { $queryRaw?: unknown }).$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT id FROM public.territories WHERE id = ${territoryId} FOR UPDATE`;
+      }
+
+      const territory = await tx.territory.findUnique({
+        where: { id: territoryId },
+      });
+      if (!territory) throw new NotFoundException('Territorio no encontrado');
+
+      const clan = await tx.clan.findUnique({
+        where: { id: member.clanId },
+      });
+      if (!clan) throw new NotFoundException('Clan no encontrado');
+
+      if (territory.controllerId === clan.id) {
+        throw new BadRequestException('Tu clan ya controla este territorio');
+      }
+
+      const existingControl = await tx.clanTerritory.findUnique({
+        where: { territoryId },
+      });
+      if (existingControl) {
+        const shieldMs = 2 * 60 * 60 * 1000;
+        const elapsed = Date.now() - existingControl.capturedAt.getTime();
+        if (elapsed < shieldMs) {
+          const minsLeft = Math.ceil((shieldMs - elapsed) / 60_000);
+          throw new BadRequestException(
+            `Territorio protegido tras conquista (${minsLeft} min restantes)`,
+          );
+        }
+      }
+
+      if (toEuros(clan.funds) < cost) {
+        throw new BadRequestException(
+          `El clan necesita al menos ${cost} € en fondos`,
+        );
+      }
+
       const debit = await tx.clan.updateMany({
         where: { id: clan.id, funds: { gte: cost } },
         data: {

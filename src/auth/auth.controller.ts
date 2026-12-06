@@ -1,6 +1,7 @@
 import {
   Controller,
   Post,
+  Delete,
   Body,
   UseGuards,
   Req,
@@ -17,6 +18,7 @@ import {
   ConvertGuestDto,
   ForgotPasswordDto,
   ResetPasswordDto,
+  DeleteAccountDto,
 } from './dto/auth.dto';
 import { AuthGuard } from '@nestjs/passport';
 
@@ -84,5 +86,16 @@ export class AuthController {
     @Req() req: Request,
   ) {
     return this.authService.refreshTokens(refreshTokenDto.refreshToken, req.ip);
+  }
+
+  @Delete('account')
+  @UseGuards(AuthGuard('jwt'))
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async deleteAccount(
+    @Req() req: Request & { user: { id: string } },
+    @Body() dto?: DeleteAccountDto,
+  ) {
+    return this.authService.deleteAccount(req.user.id, dto?.password, req.ip);
   }
 }

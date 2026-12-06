@@ -1,5 +1,9 @@
 Binaries/
-Build/
+Build/*
+!Build/Android/
+Build/Android/*
+!Build/Android/res/
+Build/Android/SigningConfig.xml
 DerivedDataCache/
 Intermediate/
 Saved/

@@ -71,10 +71,22 @@ export default function ClansPanel() {
   }, [load]);
 
   async function create() {
-    if (!token || !name.trim() || !tag.trim()) return;
+    if (!token || busy) return;
+    const trimmedName = name.trim();
+    const trimmedTag = tag.trim().toUpperCase();
+    if (trimmedName.length < 3) {
+      setMsg('El nombre del clan debe tener al menos 3 caracteres.');
+      return;
+    }
+    if (!/^[A-Z0-9]{2,6}$/.test(trimmedTag)) {
+      setMsg(
+        'El TAG del clan debe tener entre 2 y 6 caracteres alfanuméricos (A-Z, 0-9).',
+      );
+      return;
+    }
     setBusy('create');
     try {
-      await api.createClan(name.trim(), tag.trim().toUpperCase());
+      await api.createClan(trimmedName, trimmedTag);
       setMsg('Clan creado');
       setName('');
       setTag('');
@@ -249,7 +261,7 @@ export default function ClansPanel() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    disabled={busy === 'disband'}
+                    disabled={!!busy}
                     onClick={() => {
                       void disband();
                     }}
@@ -259,9 +271,9 @@ export default function ClansPanel() {
                   </button>
                   <button
                     type="button"
-                    disabled={busy === 'disband'}
+                    disabled={!!busy}
                     onClick={() => setConfirmDisband(false)}
-                    className="rounded border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:text-white"
+                    className="rounded border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:text-white disabled:opacity-50"
                   >
                     Cancelar
                   </button>
@@ -269,8 +281,9 @@ export default function ClansPanel() {
               ) : (
                 <button
                   type="button"
+                  disabled={!!busy}
                   onClick={() => setConfirmDisband(true)}
-                  className="text-xs text-red-400 underline hover:text-red-300"
+                  className="text-xs text-red-400 underline hover:text-red-300 disabled:opacity-50"
                 >
                   Disolver Clan
                 </button>
@@ -278,7 +291,7 @@ export default function ClansPanel() {
             ) : (
               <button
                 type="button"
-                disabled={busy === 'leave'}
+                disabled={!!busy}
                 onClick={() => {
                   void leave();
                 }}
@@ -300,7 +313,7 @@ export default function ClansPanel() {
             />
             <button
               type="button"
-              disabled={busy === 'donate'}
+              disabled={!!busy}
               onClick={() => {
                 void donate();
               }}
@@ -359,7 +372,7 @@ export default function ClansPanel() {
                           {canTransfer && (
                             <button
                               type="button"
-                              disabled={busy === `transfer-${memberPlayerId}`}
+                              disabled={!!busy}
                               onClick={() => {
                                 void transferLeadership(memberPlayerId);
                               }}
@@ -371,7 +384,7 @@ export default function ClansPanel() {
                           {canKick && (
                             <button
                               type="button"
-                              disabled={busy === `kick-${memberPlayerId}`}
+                              disabled={!!busy}
                               onClick={() => {
                                 void kickMember(memberPlayerId);
                               }}
@@ -393,26 +406,28 @@ export default function ClansPanel() {
         <div className="flex flex-wrap gap-2">
           <input
             className="flex-1 min-w-[160px] rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm"
-            placeholder="Nombre del clan"
+            placeholder="Nombre del clan (mín. 3)"
+            minLength={3}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
           <input
             className="w-24 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm uppercase"
-            placeholder="TAG"
-            maxLength={5}
+            placeholder="TAG (2-6)"
+            minLength={2}
+            maxLength={6}
             value={tag}
             onChange={(e) => setTag(e.target.value)}
           />
           <button
             type="button"
-            disabled={busy === 'create'}
+            disabled={!!busy}
             onClick={() => {
               void create();
             }}
             className="rounded bg-amber-500/20 px-3 py-1 text-sm text-amber-300 disabled:opacity-50"
           >
-            Crear
+            {busy === 'create' ? 'Creando…' : 'Crear'}
           </button>
         </div>
       )}
@@ -440,12 +455,13 @@ export default function ClansPanel() {
               {!myClan && (
                 <button
                   type="button"
+                  disabled={!!busy}
                   onClick={() => {
                     void join(c.id);
                   }}
-                  className="text-xs text-amber-400 underline"
+                  className="text-xs text-amber-400 underline disabled:opacity-50"
                 >
-                  Unirse
+                  {busy === `join-${c.id}` ? '…' : 'Unirse'}
                 </button>
               )}
             </li>
@@ -483,23 +499,29 @@ export default function ClansPanel() {
                   {myClan && controlledByMine && (
                     <button
                       type="button"
-                      className="rounded bg-emerald-500/20 px-2.5 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/30"
+                      disabled={!!busy}
+                      className="rounded bg-emerald-500/20 px-2.5 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-50"
                       onClick={() => {
                         void collectTax(t.id);
                       }}
                     >
-                      Recaudar Impuestos
+                      {busy === `collect-${t.id}`
+                        ? 'Recaudando…'
+                        : 'Recaudar Impuestos'}
                     </button>
                   )}
                   {myClan && !controlledByMine && (
                     <button
                       type="button"
-                      className="rounded bg-amber-500/20 px-2.5 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/30"
+                      disabled={!!busy}
+                      className="rounded bg-amber-500/20 px-2.5 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/30 disabled:opacity-50"
                       onClick={() => {
                         void claim(t.id);
                       }}
                     >
-                      Reclamar (2.500 €)
+                      {busy === `claim-${t.id}`
+                        ? 'Reclamando…'
+                        : 'Reclamar (2.500 €)'}
                     </button>
                   )}
                 </li>

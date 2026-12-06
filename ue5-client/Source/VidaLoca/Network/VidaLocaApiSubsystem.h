@@ -11,6 +11,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnVidaLocaProfileUpdated, const FVi
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnVidaLocaManifestLoaded, const FVidaLocaClientManifest&, Manifest);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnVidaLocaStreetStateLoaded, const FVidaLocaStreetState&, StreetState);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnVidaLocaApiActionResult, const FString&, Endpoint, bool, bSuccess, const FString&, Message);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnVidaLocaTokenRefreshed, const FString&, NewAccessToken);
 
 UCLASS(Config = Engine, DefaultConfig)
 class VIDALOCA_API UVidaLocaApiSubsystem : public UGameInstanceSubsystem
@@ -37,6 +38,9 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "VidaLoca|Events")
 	FOnVidaLocaApiActionResult OnApiActionResult;
+
+	UPROPERTY(BlueprintAssignable, Category = "VidaLoca|Events")
+	FOnVidaLocaTokenRefreshed OnTokenRefreshed;
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|API")
 	void FetchManifest();
@@ -107,6 +111,7 @@ private:
 	FString AccessToken;
 	FString RefreshToken;
 	bool bRefreshInFlight = false;
+	TArray<TFunction<void(bool)>> PendingRefreshCallbacks;
 	FVidaLocaPlayerProfile CachedProfile;
 	FVidaLocaClientManifest CachedManifest;
 	FVidaLocaStreetState CachedStreetState;

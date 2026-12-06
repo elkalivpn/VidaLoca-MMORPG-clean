@@ -11,6 +11,8 @@ import type {
   Skill,
 } from '@/types/game';
 
+const SKILL_COOLDOWN_STORAGE_KEY = 'vidaloca_skill_cooldown_until';
+
 export default function SkillsBattlePass() {
   const { token, refreshPlayer } = useAuth();
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -20,10 +22,30 @@ export default function SkillsBattlePass() {
   const [myAchievements, setMyAchievements] = useState<PlayerAchievement[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
-  const [trainCooldownSec, setTrainCooldownSec] = useState(0);
+  const [trainCooldownSec, setTrainCooldownSec] = useState(() => {
+    if (typeof window === 'undefined') return 0;
+    const raw = Number(localStorage.getItem(SKILL_COOLDOWN_STORAGE_KEY) || 0);
+    const rem = Math.ceil((raw - Date.now()) / 1000);
+    return rem > 0 ? rem : 0;
+  });
+
+  const startTrainCooldown = (seconds: number) => {
+    setTrainCooldownSec(seconds);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(
+        SKILL_COOLDOWN_STORAGE_KEY,
+        String(Date.now() + seconds * 1000),
+      );
+    }
+  };
 
   useEffect(() => {
-    if (trainCooldownSec <= 0) return;
+    if (trainCooldownSec <= 0) {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem(SKILL_COOLDOWN_STORAGE_KEY);
+      }
+      return;
+    }
     const t = window.setInterval(() => {
       setTrainCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
@@ -62,14 +84,18 @@ export default function SkillsBattlePass() {
     setMsg('');
     try {
       await api.trainSkill(skillId);
-      setTrainCooldownSec(30);
+      startTrainCooldown(30);
       setMsg('Skill entrenada (+50 XP)');
       await load();
     } catch (e: unknown) {
       const errTxt = e instanceof Error ? e.message : 'Error';
       setMsg(errTxt);
       if (errTxt.toLowerCase().includes('descansar')) {
-        setTrainCooldownSec((prev) => (prev > 0 ? prev : 15));
+        const match = errTxt.match(/(\d+)\s*s/);
+        const parsedSec = match ? Number(match[1]) : 30;
+        startTrainCooldown(
+          Number.isFinite(parsedSec) && parsedSec > 0 ? parsedSec : 30,
+        );
       }
     } finally {
       setBusy(null);
@@ -292,7 +318,14 @@ export default function SkillsBattlePass() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-amber-400">Skills</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-amber-400">Skills</h2>
+          {trainCooldownSec > 0 && (
+            <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-amber-300">
+              ⏳ Enfriamiento: {trainCooldownSec}s
+            </span>
+          )}
+        </div>
         <ul className="mt-2 grid gap-2 sm:grid-cols-2">
           {skills.map((s) => {
             const ps = skillMap.get(s.id);

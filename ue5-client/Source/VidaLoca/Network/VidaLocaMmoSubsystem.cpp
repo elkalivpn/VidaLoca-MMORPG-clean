@@ -1,8 +1,18 @@
 #include "VidaLocaMmoSubsystem.h"
 #include "Dom/JsonObject.h"
+#include "Engine/GameInstance.h"
 #include "Network/VidaLocaApiSubsystem.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+
+namespace
+{
+	FString NormalizeCasinoCurrency(const FString& RawCurrency)
+	{
+		const FString Upper = RawCurrency.TrimStartAndEnd().ToUpper();
+		return Upper == TEXT("VIDACOIN") ? TEXT("VIDACOIN") : TEXT("EUR");
+	}
+}
 
 void UVidaLocaMmoSubsystem::Dispatch(
 	const FString& AppId,
@@ -157,9 +167,17 @@ void UVidaLocaMmoSubsystem::CreateHeistLobby(const FString& HeistId)
 
 void UVidaLocaMmoSubsystem::JoinHeistLobby(const FString& LobbyId, const FString& Role)
 {
+	const FString NormalizedRole = Role.TrimStartAndEnd().ToUpper();
+	const FString Endpoint = FString::Printf(TEXT("/heists/%s/join"), *LobbyId);
+	if (NormalizedRole != TEXT("DRIVER") && NormalizedRole != TEXT("HACKER") && NormalizedRole != TEXT("ENFORCER"))
+	{
+		OnMmoResponse.Broadcast(TEXT("Heists"), Endpoint, false, TEXT("Invalid heist role; expected DRIVER, HACKER, or ENFORCER"));
+		return;
+	}
+
 	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
-	Body->SetStringField(TEXT("role"), Role);
-	Dispatch(TEXT("Heists"), FString::Printf(TEXT("/heists/%s/join"), *LobbyId), TEXT("POST"), Body, false);
+	Body->SetStringField(TEXT("role"), NormalizedRole);
+	Dispatch(TEXT("Heists"), Endpoint, TEXT("POST"), Body, false);
 }
 
 void UVidaLocaMmoSubsystem::ExecuteHeistLobby(const FString& LobbyId)
@@ -199,11 +217,17 @@ void UVidaLocaMmoSubsystem::FetchPropertyCatalog()
 	Dispatch(TEXT("Properties"), TEXT("/properties/catalog"), TEXT("GET"));
 }
 
-void UVidaLocaMmoSubsystem::BuyProperty(const FString& TemplateId, const FString& Currency)
+void UVidaLocaMmoSubsystem::BuyProperty(const FString& TemplateId)
 {
+	const FString CleanId = TemplateId.TrimStartAndEnd();
+	if (CleanId.IsEmpty())
+	{
+		OnMmoResponse.Broadcast(TEXT("Properties"), TEXT("/properties/buy"), false, TEXT("templateId is required"));
+		return;
+	}
+
 	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
-	Body->SetStringField(TEXT("templateId"), TemplateId);
-	Body->SetStringField(TEXT("currency"), Currency);
+	Body->SetStringField(TEXT("templateId"), CleanId);
 	Dispatch(TEXT("Properties"), TEXT("/properties/buy"), TEXT("POST"), Body, true);
 }
 
@@ -218,34 +242,78 @@ void UVidaLocaMmoSubsystem::FetchCasinoStatus()
 	Dispatch(TEXT("Casino"), TEXT("/casino/status"), TEXT("GET"));
 }
 
-void UVidaLocaMmoSubsystem::PlayRoulette(double BetAmount, const FString& BetType, const FString& Choice)
+void UVidaLocaMmoSubsystem::PlayRoulette(double Bet, const FString& BetType, int32 Number, const FString& Currency)
 {
+	const FString NormalizedType = BetType.TrimStartAndEnd().ToUpper();
+	if (NormalizedType != TEXT("RED") && NormalizedType != TEXT("BLACK") && NormalizedType != TEXT("GREEN") &&
+		NormalizedType != TEXT("EVEN") && NormalizedType != TEXT("ODD") && NormalizedType != TEXT("NUMBER"))
+	{
+		OnMmoResponse.Broadcast(TEXT("Casino"), TEXT("/casino/roulette"), false, TEXT("Invalid roulette betType"));
+		return;
+	}
+
 	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
-	Body->SetNumberField(TEXT("betAmount"), BetAmount);
-	Body->SetStringField(TEXT("betType"), BetType);
-	Body->SetStringField(TEXT("choice"), Choice);
+	Body->SetNumberField(TEXT("bet"), Bet);
+	Body->SetStringField(TEXT("betType"), NormalizedType);
+	if (NormalizedType == TEXT("NUMBER"))
+	{
+		if (Number < 0 || Number > 36)
+		{
+			OnMmoResponse.Broadcast(TEXT("Casino"), TEXT("/casino/roulette"), false, TEXT("Roulette NUMBER bet requires number in 0..36"));
+			return;
+		}
+		Body->SetNumberField(TEXT("number"), Number);
+	}
+	else if (Number >= 0 && Number <= 36)
+	{
+		Body->SetNumberField(TEXT("number"), Number);
+	}
+	Body->SetStringField(TEXT("currency"), NormalizeCasinoCurrency(Currency));
 	Dispatch(TEXT("Casino"), TEXT("/casino/roulette"), TEXT("POST"), Body, true);
 }
 
-void UVidaLocaMmoSubsystem::PlayDice(double BetAmount, int32 Target)
+void UVidaLocaMmoSubsystem::PlayDice(double Bet, const FString& Choice, const FString& Currency)
 {
+	const FString NormalizedChoice = Choice.TrimStartAndEnd().ToUpper();
+	if (NormalizedChoice != TEXT("HIGH") && NormalizedChoice != TEXT("LOW") && NormalizedChoice != TEXT("SEVEN"))
+	{
+		OnMmoResponse.Broadcast(TEXT("Casino"), TEXT("/casino/dice"), false, TEXT("Invalid dice choice; expected HIGH, LOW, or SEVEN"));
+		return;
+	}
+
 	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
-	Body->SetNumberField(TEXT("betAmount"), BetAmount);
-	Body->SetNumberField(TEXT("target"), Target);
+	Body->SetNumberField(TEXT("bet"), Bet);
+	Body->SetStringField(TEXT("choice"), NormalizedChoice);
+	Body->SetStringField(TEXT("currency"), NormalizeCasinoCurrency(Currency));
 	Dispatch(TEXT("Casino"), TEXT("/casino/dice"), TEXT("POST"), Body, true);
 }
 
-void UVidaLocaMmoSubsystem::StartBlackjack(double BetAmount)
+void UVidaLocaMmoSubsystem::StartBlackjack(double Bet, const FString& Currency)
 {
 	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
-	Body->SetNumberField(TEXT("betAmount"), BetAmount);
+	Body->SetNumberField(TEXT("bet"), Bet);
+	Body->SetStringField(TEXT("currency"), NormalizeCasinoCurrency(Currency));
 	Dispatch(TEXT("Casino"), TEXT("/casino/blackjack/start"), TEXT("POST"), Body, true);
 }
 
-void UVidaLocaMmoSubsystem::BlackjackAction(const FString& Action)
+void UVidaLocaMmoSubsystem::BlackjackAction(const FString& HandId, const FString& Action)
 {
+	const FString CleanHandId = HandId.TrimStartAndEnd();
+	const FString NormalizedAction = Action.TrimStartAndEnd().ToUpper();
+	if (CleanHandId.IsEmpty())
+	{
+		OnMmoResponse.Broadcast(TEXT("Casino"), TEXT("/casino/blackjack/action"), false, TEXT("handId is required"));
+		return;
+	}
+	if (NormalizedAction != TEXT("HIT") && NormalizedAction != TEXT("STAND") && NormalizedAction != TEXT("DOUBLE"))
+	{
+		OnMmoResponse.Broadcast(TEXT("Casino"), TEXT("/casino/blackjack/action"), false, TEXT("Invalid blackjack action; expected HIT, STAND, or DOUBLE"));
+		return;
+	}
+
 	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
-	Body->SetStringField(TEXT("action"), Action);
+	Body->SetStringField(TEXT("handId"), CleanHandId);
+	Body->SetStringField(TEXT("action"), NormalizedAction);
 	Dispatch(TEXT("Casino"), TEXT("/casino/blackjack/action"), TEXT("POST"), Body, true);
 }
 

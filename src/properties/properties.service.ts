@@ -5,7 +5,6 @@ import {
   ForbiddenException,
   Optional,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isPlayerVipActive } from '../common/utils/vip.util';
 import { toEuros } from '../common/utils/money.util';
@@ -49,41 +48,69 @@ export class PropertiesService {
     }
 
     const templatePriceEuros = toEuros(template.priceEuros);
-    const playerEuros = toEuros(player.euros);
+    const hasEurosPrice = templatePriceEuros > 0;
+    const hasVidaPrice = (template.priceVida ?? 0) > 0;
 
-    if (templatePriceEuros > 0 && playerEuros < templatePriceEuros) {
+    let useEuros: boolean;
+    if (dto.currency === 'VIDACOIN') {
+      if (!hasVidaPrice) {
+        throw new BadRequestException(
+          'Esta propiedad no se vende en VidaCoins',
+        );
+      }
+      useEuros = false;
+    } else if (dto.currency === 'EUR') {
+      if (!hasEurosPrice) {
+        throw new BadRequestException(
+          'Esta propiedad es exclusiva por VidaCoins',
+        );
+      }
+      useEuros = true;
+    } else {
+      useEuros = hasEurosPrice;
+    }
+
+    const priceEuros = useEuros ? templatePriceEuros : 0;
+    const priceVida = !useEuros ? (template.priceVida ?? 0) : 0;
+
+    if (priceEuros <= 0 && priceVida <= 0) {
+      throw new BadRequestException('Property has no valid price');
+    }
+
+    const playerEuros = toEuros(player.euros);
+    if (useEuros && playerEuros < priceEuros) {
       throw new BadRequestException(
-        `Not enough Euros. Need ${templatePriceEuros}, have ${playerEuros}`,
+        `Not enough Euros. Need ${priceEuros}, have ${playerEuros}`,
       );
     }
 
-    if (template.priceVida && player.vidaCoins < template.priceVida) {
+    if (!useEuros && player.vidaCoins < priceVida) {
       throw new BadRequestException(
-        `Not enough VidaCoins. Need ${template.priceVida}`,
+        `Not enough VidaCoins. Need ${priceVida}, have ${player.vidaCoins}`,
       );
     }
 
     const property = await this.prisma.$transaction(async (tx) => {
-      const whereClause: Prisma.PlayerWhereInput = { id: player.id };
-      const updateData: Prisma.PlayerUpdateManyMutationInput = {};
-      if (templatePriceEuros > 0) {
-        whereClause.euros = { gte: templatePriceEuros };
-        updateData.euros = { decrement: templatePriceEuros };
-      }
-      if (template.priceVida) {
-        whereClause.vidaCoins = { gte: template.priceVida };
-        updateData.vidaCoins = { decrement: template.priceVida };
-      }
-
-      const debit = await tx.player.updateMany({
-        where: whereClause,
-        data: updateData,
-      });
-
-      if (debit.count === 0) {
-        throw new BadRequestException(
-          'Insufficient funds to buy this property',
-        );
+      if (useEuros) {
+        const debit = await tx.player.updateMany({
+          where: { id: player.id, euros: { gte: priceEuros } },
+          data: { euros: { decrement: priceEuros } },
+        });
+        if (debit.count === 0) {
+          throw new BadRequestException(
+            'Insufficient funds to buy this property',
+          );
+        }
+      } else {
+        const debit = await tx.player.updateMany({
+          where: { id: player.id, vidaCoins: { gte: priceVida } },
+          data: { vidaCoins: { decrement: priceVida } },
+        });
+        if (debit.count === 0) {
+          throw new BadRequestException(
+            'Insufficient funds to buy this property',
+          );
+        }
       }
 
       const created = await tx.playerProperty.create({
@@ -98,11 +125,8 @@ export class PropertiesService {
         data: {
           playerId: player.id,
           type: 'PURCHASE',
-          amount:
-            templatePriceEuros > 0
-              ? templatePriceEuros
-              : (template.priceVida ?? 0),
-          currency: templatePriceEuros > 0 ? 'EUR' : 'VIDACOIN',
+          amount: useEuros ? priceEuros : priceVida,
+          currency: useEuros ? 'EUR' : 'VIDACOIN',
           reason: `Bought property: ${template.name}`,
           reference: created.id,
         },
@@ -269,7 +293,14 @@ export class PropertiesService {
           );
         }
 
-        const repairCost = 50;
+        const basePrice = toEuros(primaryVehicle.template.priceEuros) || 10000;
+        const missing = 100 - primaryVehicle.condition;
+        const fullRepairCost =
+          Math.round(basePrice * 0.01 * missing * 100) / 100;
+        const repairCost = Math.max(
+          0.01,
+          Math.round(fullRepairCost * 0.5 * 100) / 100,
+        );
         const debit = await tx.player.updateMany({
           where: { id: freshPlayer.id, euros: { gte: repairCost } },
           data: { euros: { decrement: repairCost } },

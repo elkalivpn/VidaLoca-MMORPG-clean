@@ -1,4 +1,5 @@
-export type ZoneVibe = 'business' | 'nightlife' | 'luxury' | 'street';
+export type ZoneVibe =
+  'business' | 'nightlife' | 'luxury' | 'street' | 'industrial';
 
 export interface ZoneDef {
   id: string;
@@ -157,7 +158,7 @@ export const ZONES: ZoneDef[] = [
     city: 'Bilbao',
     description:
       'Las Siete Calles bajo la lluvia del norte. Lealtad de hierro y rutas hacia la frontera.',
-    vibe: 'street',
+    vibe: 'industrial',
     lng: -2.9234,
     lat: 43.257,
   },
