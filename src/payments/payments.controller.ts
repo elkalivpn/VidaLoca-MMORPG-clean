@@ -68,6 +68,12 @@ export class PaymentsController {
     @Body() payload: Record<string, unknown>,
     @Req() req: Request,
   ) {
-    return this.paymentsService.handlePayPalWebhook(headers, payload, req.ip);
+    const rawBody = (req as Request & { rawBody?: string }).rawBody;
+    return this.paymentsService.handlePayPalWebhook(
+      headers,
+      payload,
+      req.ip,
+      rawBody,
+    );
   }
 }

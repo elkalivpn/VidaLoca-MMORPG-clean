@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  BadRequestException,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -311,11 +312,14 @@ export class PayPalApiClient {
       this.logger.error(
         `PayPal captureOrder failed (${res.status}) for ${externalOrderId}: ${errBody?.message ?? 'unknown'}`,
       );
-      throw new BadGatewayException(
+      const message =
         errBody?.details?.[0]?.description ??
-          errBody?.message ??
-          'No se pudo capturar el pago en PayPal',
-      );
+        errBody?.message ??
+        'No se pudo capturar el pago en PayPal';
+      if (res.status === 422 || res.status === 400) {
+        throw new BadRequestException(message);
+      }
+      throw new BadGatewayException(message);
     }
 
     return res.data;
@@ -340,6 +344,7 @@ export class PayPalApiClient {
   async verifyWebhookSignature(
     headers: Record<string, string | string[] | undefined>,
     webhookEvent: Record<string, unknown>,
+    rawBody?: string,
   ): Promise<boolean> {
     if (!this.isWebhookConfigured()) {
       return false;
@@ -367,11 +372,10 @@ export class PayPalApiClient {
       return false;
     }
 
-    const res = await this.requestJson<{ verification_status?: string }>(
-      '/v1/notifications/verify-webhook-signature',
-      {
-        method: 'POST',
-        body: JSON.stringify({
+    const trimmedRawBody = rawBody?.trim();
+    const requestBody = trimmedRawBody
+      ? `{"auth_algo":${JSON.stringify(authAlgo)},"cert_url":${JSON.stringify(certUrl)},"transmission_id":${JSON.stringify(transmissionId)},"transmission_sig":${JSON.stringify(transmissionSig)},"transmission_time":${JSON.stringify(transmissionTime)},"webhook_id":${JSON.stringify(this.getWebhookId())},"webhook_event":${trimmedRawBody}}`
+      : JSON.stringify({
           auth_algo: authAlgo,
           cert_url: certUrl,
           transmission_id: transmissionId,
@@ -379,7 +383,13 @@ export class PayPalApiClient {
           transmission_time: transmissionTime,
           webhook_id: this.getWebhookId(),
           webhook_event: webhookEvent,
-        }),
+        });
+
+    const res = await this.requestJson<{ verification_status?: string }>(
+      '/v1/notifications/verify-webhook-signature',
+      {
+        method: 'POST',
+        body: requestBody,
       },
     );
 

@@ -64,7 +64,17 @@ async function bootstrap() {
         : false,
     }),
   );
-  app.use(express.json({ limit: '100kb' }));
+  app.use(
+    express.json({
+      limit: '100kb',
+      verify: (req, _res, buf) => {
+        if (req.url?.includes('/payments/paypal/webhook')) {
+          (req as http.IncomingMessage & { rawBody?: string }).rawBody =
+            buf.toString('utf8');
+        }
+      },
+    }),
+  );
   app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
   // WebSocket (Socket.IO) adapter (Redis when REDIS_URL is configured, fallback in-memory)

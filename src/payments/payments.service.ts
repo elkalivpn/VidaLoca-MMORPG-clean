@@ -532,6 +532,7 @@ export class PaymentsService {
     headers: Record<string, string | string[] | undefined>,
     payload: Record<string, unknown>,
     ip?: string,
+    rawBody?: string,
   ) {
     if (!this.paypalClient.isWebhookConfigured()) {
       throw new ServiceUnavailableException(
@@ -542,6 +543,7 @@ export class PaymentsService {
     const isValid = await this.paypalClient.verifyWebhookSignature(
       headers,
       payload,
+      rawBody,
     );
     if (!isValid) {
       await this.auditService?.logEvent({
