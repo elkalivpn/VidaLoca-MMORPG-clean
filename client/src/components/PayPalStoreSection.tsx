@@ -151,6 +151,29 @@ const CATEGORY_LABELS: Record<PayPalProductCategory, string> = {
   BATTLE_PASS: '🎟️ Battle Pass',
 };
 
+const PRODUCT_THUMBNAILS: Record<string, string> = {
+  vc_150: '/images/store/vc-150.png',
+  vc_400: '/images/store/vc-400.png',
+  vc_1000: '/images/store/vc-1000.png',
+  vc_2500: '/images/store/vc-2500.png',
+  vip_pass_7d: '/images/store/vip-7d.png',
+  vip_pass_30d: '/images/store/vip-30d.png',
+  vip_pass_90d: '/images/store/vip-90d.png',
+  battle_pass_premium: '/images/store/battle-pass.png',
+};
+
+const CATEGORY_FALLBACK_BG: Record<PayPalProductCategory, string> = {
+  VIDACOINS: 'from-amber-950/90 via-zinc-900 to-zinc-950',
+  VIP_PASS: 'from-fuchsia-950/90 via-zinc-900 to-zinc-950',
+  BATTLE_PASS: 'from-emerald-950/90 via-zinc-900 to-zinc-950',
+};
+
+const CATEGORY_ICON: Record<PayPalProductCategory, string> = {
+  VIDACOINS: '🪙',
+  VIP_PASS: '👑',
+  BATTLE_PASS: '🎟️',
+};
+
 const ORDER_STATUS_LABELS: Record<PaymentOrderSummary['status'], string> = {
   CREATED: 'Pendiente',
   COMPLETED: 'Completado',
@@ -453,43 +476,68 @@ export default function PayPalStoreSection({
         {visibleProducts.map((product) => {
           const isBusy = busyProductId === product.id;
           const isHighlighted = highlightedProductId === product.id;
+          const thumbnailSrc = PRODUCT_THUMBNAILS[product.id];
           return (
             <div
               key={product.id}
-              className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
+              className={`group flex flex-col justify-between overflow-hidden rounded-2xl border transition ${
                 isHighlighted
                   ? 'border-sky-400 bg-sky-950/25 shadow-lg shadow-sky-500/20'
                   : product.highlight
                     ? 'border-amber-500/45 bg-zinc-900/90 shadow-lg shadow-amber-500/10'
-                    : 'border-zinc-800 bg-zinc-900/75'
+                    : 'border-zinc-800 bg-zinc-900/75 hover:border-zinc-700'
               }`}
             >
               <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${CATEGORY_STYLES[product.category]}`}
+                <div
+                  className={`relative aspect-video w-full overflow-hidden bg-gradient-to-br ${CATEGORY_FALLBACK_BG[product.category]}`}
+                >
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 flex items-center justify-center text-4xl opacity-35"
                   >
-                    {CATEGORY_LABELS[product.category]}
-                  </span>
-                  {product.badge && (
-                    <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-black text-amber-300">
-                      {product.badge}
-                    </span>
+                    {CATEGORY_ICON[product.category]}
+                  </div>
+                  {thumbnailSrc && (
+                    <img
+                      src={thumbnailSrc}
+                      alt={product.name}
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                      className="relative z-10 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    />
                   )}
+                  <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-zinc-950/90 via-zinc-950/20 to-transparent" />
+                  <div className="absolute left-2.5 right-2.5 top-2.5 z-30 flex items-center justify-between gap-2">
+                    <span
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold backdrop-blur-md ${CATEGORY_STYLES[product.category]}`}
+                    >
+                      {CATEGORY_LABELS[product.category]}
+                    </span>
+                    {product.badge && (
+                      <span className="rounded bg-amber-500 px-2 py-0.5 text-[10px] font-black text-zinc-950 shadow">
+                        {product.badge}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                <h4 className="mt-3 text-base font-black text-white">
-                  {product.name}
-                </h4>
-                <p className="mt-0.5 text-xs font-semibold text-amber-300">
-                  {product.subtitle}
-                </p>
-                <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-                  {product.description}
-                </p>
+                <div className="p-4 pb-0">
+                  <h4 className="text-base font-black text-white">
+                    {product.name}
+                  </h4>
+                  <p className="mt-0.5 text-xs font-semibold text-amber-300">
+                    {product.subtitle}
+                  </p>
+                  <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+                    {product.description}
+                  </p>
+                </div>
               </div>
 
-              <div className="mt-4 space-y-2.5 border-t border-zinc-800/80 pt-3">
+              <div className="mt-4 space-y-2.5 border-t border-zinc-800/80 p-4 pt-3">
                 <div className="flex items-baseline justify-between">
                   <span className="text-[11px] text-zinc-400">Total</span>
                   <span className="text-xl font-black text-white">

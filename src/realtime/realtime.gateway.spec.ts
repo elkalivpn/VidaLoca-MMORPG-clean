@@ -434,8 +434,8 @@ describe('RealtimeGateway', () => {
         'madrid_centro',
       );
 
-      gateway.handlePlayerMove(attacker, { x: 0, y: 0, z: 0, rotY: 0 });
-      gateway.handlePlayerMove(target, { x: 3, y: 0, z: 4, rotY: 0 });
+      gateway.handlePlayerMove(attacker, { x: 30, y: 0, z: 0, rotY: 0 });
+      gateway.handlePlayerMove(target, { x: 33, y: 0, z: 4, rotY: 0 });
       gateway.flushWorldSnapshots();
       roomEmitMock.mockClear();
 
@@ -458,7 +458,7 @@ describe('RealtimeGateway', () => {
           remainingHp: 70,
           knockout: false,
           lootEuros: 0,
-          x: 3,
+          x: 33,
           z: 4,
         }),
       );
@@ -526,9 +526,9 @@ describe('RealtimeGateway', () => {
         }),
       ).toEqual({ ok: false, error: 'Target player is in a different zone' });
 
-      // Move target 10 units away (> 6.5 MELEE max range, <= 65 SHOT max range)
-      gateway.handlePlayerMove(attacker, { x: 0, y: 0, z: 0, rotY: 0 });
-      gateway.handlePlayerMove(target, { x: 10, y: 0, z: 0, rotY: 0 });
+      // Move target 10 units away (> 6.5 MELEE max range, <= 65 SHOT max range) outside Safe Zone
+      gateway.handlePlayerMove(attacker, { x: 30, y: 0, z: 0, rotY: 0 });
+      gateway.handlePlayerMove(target, { x: 40, y: 0, z: 0, rotY: 0 });
 
       expect(
         await gateway.handleCombatPvpHit(attacker, {
@@ -623,7 +623,9 @@ describe('RealtimeGateway', () => {
       const target = createMockSocket({ id: 'sock-tgt' });
       await pvpGateway.handleConnection(target);
 
-      // Lower target HP to 20 so next MELEE hit (18..28) knocks out with random = 0.5 -> 23
+      // Position outside Safe Zone and lower target HP to 20 so next MELEE hit knocks out
+      (pvpGateway as any).presence.get('sock-att').x = 30;
+      (pvpGateway as any).presence.get('sock-tgt').x = 31;
       (pvpGateway as any).presence.get('sock-tgt').hp = 20;
       jest.spyOn(Math, 'random').mockReturnValue(0.5);
       pvpRoomEmit.mockClear();
@@ -667,6 +669,8 @@ describe('RealtimeGateway', () => {
       );
 
       // Verify DB error during knockout resolution is caught safely
+      (pvpGateway as any).presence.get('sock-att').x = 30;
+      (pvpGateway as any).presence.get('sock-tgt').x = 31;
       (pvpGateway as any).presence.get('sock-tgt').hp = 10;
       worldServiceMock.resolvePvpKnockout.mockRejectedValueOnce(
         new Error('DB timeout'),
@@ -870,6 +874,8 @@ describe('RealtimeGateway', () => {
       const target = createMockSocket({ id: 'sock-tgt' });
       await pvpGateway.handleConnection(target);
 
+      (pvpGateway as any).presence.get('sock-att').x = 30;
+      (pvpGateway as any).presence.get('sock-tgt').x = 31;
       (pvpGateway as any).presence.get('sock-tgt').hp = 10;
       const ko1 = await pvpGateway.handleCombatPvpHit(attacker, {
         targetPlayerId: 'player-tgt',
@@ -882,6 +888,8 @@ describe('RealtimeGateway', () => {
 
       // 10s later (< 60s): KO occurs visually, but resolvePvpKnockout is NOT called
       jest.advanceTimersByTime(10_000);
+      (pvpGateway as any).presence.get('sock-att').x = 30;
+      (pvpGateway as any).presence.get('sock-tgt').x = 31;
       (pvpGateway as any).presence.get('sock-tgt').hp = 10;
       const ko2 = await pvpGateway.handleCombatPvpHit(attacker, {
         targetPlayerId: 'player-tgt',
@@ -894,6 +902,8 @@ describe('RealtimeGateway', () => {
 
       // After 60s total: cooldown expired -> resolvePvpKnockout is called again
       jest.advanceTimersByTime(51_000);
+      (pvpGateway as any).presence.get('sock-att').x = 30;
+      (pvpGateway as any).presence.get('sock-tgt').x = 31;
       (pvpGateway as any).presence.get('sock-tgt').hp = 10;
       const ko3 = await pvpGateway.handleCombatPvpHit(attacker, {
         targetPlayerId: 'player-tgt',
@@ -905,6 +915,350 @@ describe('RealtimeGateway', () => {
       expect(worldServiceMock.resolvePvpKnockout).toHaveBeenCalledTimes(2);
 
       await pvpGateway.onModuleDestroy();
+    });
+  });
+
+  describe('Anti-RDM, E2EE Relay, Proximity Voice & Emotes (Squad 1)', () => {
+    it('blocks PvP for passive_mode, safe_zone, and newbie_protection, and triggers RDM_ABUSE + pursuit:alert on civilian KO', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+
+      const antiCheatMock = {
+        isWithinWorldBounds: jest.fn().mockReturnValue(true),
+        recordViolation: jest
+          .fn()
+          .mockResolvedValue({ strikesInWindow: 1, shouldDisconnect: false }),
+      };
+
+      const rdmModule = await Test.createTestingModule({
+        providers: [
+          RealtimeGateway,
+          { provide: JwtService, useValue: jwtService },
+          { provide: ConfigService, useValue: configService },
+          { provide: PrismaService, useValue: prisma },
+        ],
+      })
+        .overrideProvider(RealtimeGateway)
+        .useFactory({
+          factory: () =>
+            new RealtimeGateway(
+              jwtService as any,
+              configService as any,
+              prisma as any,
+              antiCheatMock as any,
+            ),
+        })
+        .compile();
+
+      const rdmGateway = rdmModule.get<RealtimeGateway>(RealtimeGateway);
+      const rdmRoomEmit = jest.fn();
+      const rdmToMock = jest.fn().mockReturnValue({ emit: rdmRoomEmit });
+      rdmGateway.server = {
+        to: rdmToMock,
+        emit: jest.fn(),
+      } as any;
+
+      jwtService.verify.mockReturnValue({ sub: 'user-att' });
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-att',
+        player: {
+          id: 'player-att',
+          displayName: 'Agresor',
+          locationId: 'madrid_centro',
+          level: 12,
+        },
+      });
+      const attacker = createMockSocket({ id: 'sock-att' });
+      await rdmGateway.handleConnection(attacker);
+
+      jwtService.verify.mockReturnValue({ sub: 'user-newbie' });
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-newbie',
+        player: {
+          id: 'player-newbie',
+          displayName: 'Novato',
+          locationId: 'madrid_centro',
+          level: 3,
+        },
+      });
+      const newbie = createMockSocket({ id: 'sock-newbie' });
+      await rdmGateway.handleConnection(newbie);
+
+      jwtService.verify.mockReturnValue({ sub: 'user-civ' });
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-civ',
+        player: {
+          id: 'player-civ',
+          displayName: 'Civil',
+          locationId: 'madrid_centro',
+          level: 10,
+        },
+      });
+      const civilian = createMockSocket({ id: 'sock-civ' });
+      await rdmGateway.handleConnection(civilian);
+
+      // Safe zone block (attacker at 0,0,0 -> hypot <= 18)
+      expect(
+        await rdmGateway.handleCombatPvpHit(attacker, {
+          targetPlayerId: 'player-civ',
+          attackType: 'MELEE',
+        }),
+      ).toEqual({ ok: false, reason: 'safe_zone' });
+
+      // Move all outside Safe Zone (x >= 30)
+      rdmGateway.handlePlayerMove(attacker, { x: 30, y: 0, z: 0, rotY: 0 });
+      rdmGateway.handlePlayerMove(newbie, { x: 32, y: 0, z: 0, rotY: 0 });
+      rdmGateway.handlePlayerMove(civilian, { x: 32, y: 0, z: 0, rotY: 0 });
+
+      // Newbie protection block (level <= 5)
+      expect(
+        await rdmGateway.handleCombatPvpHit(attacker, {
+          targetPlayerId: 'player-newbie',
+          attackType: 'MELEE',
+        }),
+      ).toEqual({ ok: false, reason: 'newbie_protection' });
+
+      // Passive mode toggle, 10s cooldown, broadcast, and PvP block
+      rdmRoomEmit.mockClear();
+      const passiveOn = rdmGateway.handlePlayerPassive(civilian, {
+        isPassive: true,
+      });
+      expect(passiveOn).toEqual({ ok: true, isPassive: true });
+      expect(rdmRoomEmit).toHaveBeenCalledWith('player:passive-updated', {
+        playerId: 'player-civ',
+        isPassive: true,
+      });
+
+      // Immediate toggle blocked by 10s cooldown
+      expect(
+        rdmGateway.handlePlayerPassive(civilian, { isPassive: false }),
+      ).toEqual(expect.objectContaining({ ok: false, reason: 'cooldown' }));
+
+      // PvP blocked due to passive_mode
+      expect(
+        await rdmGateway.handleCombatPvpHit(attacker, {
+          targetPlayerId: 'player-civ',
+          attackType: 'MELEE',
+        }),
+      ).toEqual({ ok: false, reason: 'passive_mode' });
+
+      // After 10s cooldown, disable passive mode
+      jest.advanceTimersByTime(10_000);
+      expect(
+        rdmGateway.handlePlayerPassive(civilian, { isPassive: false }),
+      ).toEqual({ ok: true, isPassive: false });
+
+      // Unprovoked KO on civilian (wantedLevel === 0 && heat < 20) triggers RDM_ABUSE + pursuit:alert
+      (rdmGateway as any).presence.get('sock-civ').hp = 10;
+      prisma.player.findUnique.mockResolvedValueOnce({
+        wantedLevel: 0,
+        heat: 5,
+      });
+      rdmRoomEmit.mockClear();
+
+      const koRes = await rdmGateway.handleCombatPvpHit(attacker, {
+        targetPlayerId: 'player-civ',
+        attackType: 'MELEE',
+      });
+      expect(koRes).toEqual(
+        expect.objectContaining({ ok: true, knockout: true }),
+      );
+      expect(antiCheatMock.recordViolation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-att',
+          playerId: 'player-att',
+          rule: 'RDM_ABUSE',
+        }),
+      );
+      expect(rdmRoomEmit).toHaveBeenCalledWith(
+        'pursuit:alert',
+        expect.objectContaining({
+          type: 'rdm_bounty',
+          suspectPlayerId: 'player-att',
+          victimPlayerId: 'player-civ',
+        }),
+      );
+
+      await rdmGateway.onModuleDestroy();
+    });
+
+    it('registers E2EE public keys, lists keys, and relays encrypted DMs directly to target socket', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+
+      const alice = await connectPlayer(
+        'sock-alice',
+        'user-alice',
+        'player-alice',
+        'Alice',
+        'madrid_centro',
+      );
+      const bob = await connectPlayer(
+        'sock-bob',
+        'user-bob',
+        'player-bob',
+        'Bob',
+        'madrid_centro',
+      );
+
+      const aliceJwk = { kty: 'EC', crv: 'P-256', x: 'abc', y: 'def' };
+      const bobJwk = { kty: 'EC', crv: 'P-256', x: 'ghi', y: 'jkl' };
+
+      expect(
+        gateway.handleE2eeRegister(alice, {
+          publicKeyJwk: aliceJwk,
+          fingerprint: 'fp-alice-1',
+        }),
+      ).toEqual({ ok: true });
+      expect(alice._toEmit).toHaveBeenCalledWith('chat:e2ee:peer-key', {
+        playerId: 'player-alice',
+        displayName: 'Alice',
+        publicKeyJwk: aliceJwk,
+        fingerprint: 'fp-alice-1',
+      });
+
+      expect(
+        gateway.handleE2eeRegister(bob, {
+          publicKeyJwk: bobJwk,
+          fingerprint: 'fp-bob-1',
+        }),
+      ).toEqual({ ok: true });
+
+      const keysRes = gateway.handleE2eeKeys(alice);
+      expect(keysRes).toEqual({
+        ok: true,
+        keys: expect.arrayContaining([
+          expect.objectContaining({
+            playerId: 'player-alice',
+            fingerprint: 'fp-alice-1',
+          }),
+          expect.objectContaining({
+            playerId: 'player-bob',
+            fingerprint: 'fp-bob-1',
+          }),
+        ]),
+      });
+
+      serverToMock.mockClear();
+      roomEmitMock.mockClear();
+      const dmRes = gateway.handleEncryptedDm(alice, {
+        toPlayerId: 'player-bob',
+        iv: 'iv-base64-123',
+        ciphertext: 'ciphertext-opaque-payload',
+        senderPublicKeyJwk: aliceJwk,
+        senderFingerprint: 'fp-alice-1',
+        algorithm: 'AES-GCM-256',
+      });
+
+      expect(dmRes).toEqual(
+        expect.objectContaining({
+          ok: true,
+          id: expect.any(String),
+          timestamp: expect.any(String),
+        }),
+      );
+      expect(serverToMock).toHaveBeenCalledWith('sock-bob');
+      expect(roomEmitMock).toHaveBeenCalledWith(
+        'chat:dm:encrypted',
+        expect.objectContaining({
+          fromPlayerId: 'player-alice',
+          fromDisplayName: 'Alice',
+          toPlayerId: 'player-bob',
+          iv: 'iv-base64-123',
+          ciphertext: 'ciphertext-opaque-payload',
+          algorithm: 'AES-GCM-256',
+        }),
+      );
+
+      // Oversized ciphertext rejected
+      expect(
+        gateway.handleEncryptedDm(alice, {
+          toPlayerId: 'player-bob',
+          iv: 'iv',
+          ciphertext: 'x'.repeat(4097),
+          senderPublicKeyJwk: aliceJwk,
+          senderFingerprint: 'fp-alice-1',
+          algorithm: 'AES-GCM-256',
+        }),
+      ).toEqual(expect.objectContaining({ ok: false }));
+    });
+
+    it('enforces 55-unit proximity range for voice:signal and broadcasts whitelisted player:emote', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+
+      const p1 = await connectPlayer(
+        'sock-v1',
+        'user-v1',
+        'player-v1',
+        'Voz1',
+        'madrid_centro',
+      );
+      const p2 = await connectPlayer(
+        'sock-v2',
+        'user-v2',
+        'player-v2',
+        'Voz2',
+        'madrid_centro',
+      );
+
+      gateway.handlePlayerMove(p1, { x: 0, y: 0, z: 0, rotY: 0 });
+      gateway.handlePlayerMove(p2, { x: 40, y: 0, z: 0, rotY: 0 });
+
+      serverToMock.mockClear();
+      roomEmitMock.mockClear();
+      expect(
+        gateway.handleVoiceSignal(p1, {
+          toPlayerId: 'player-v2',
+          signalType: 'offer',
+          payload: { sdp: 'v=0...' },
+        }),
+      ).toEqual({ ok: true });
+      expect(serverToMock).toHaveBeenCalledWith('sock-v2');
+      expect(roomEmitMock).toHaveBeenCalledWith('voice:signal', {
+        fromPlayerId: 'player-v1',
+        fromDisplayName: 'Voz1',
+        signalType: 'offer',
+        payload: { sdp: 'v=0...' },
+      });
+
+      // Move out of 55-unit range (distance = 60)
+      jest.advanceTimersByTime(1000);
+      expect(
+        gateway.handlePlayerMove(p2, { x: 60, y: 0, z: 0, rotY: 0 }),
+      ).toEqual({ ok: true });
+      expect(
+        gateway.handleVoiceSignal(p1, {
+          toPlayerId: 'player-v2',
+          signalType: 'ice',
+          payload: { candidate: 'candidate:1' },
+        }),
+      ).toEqual({ ok: false, reason: 'out_of_range' });
+
+      // Emote broadcast and whitelist check
+      serverToMock.mockClear();
+      roomEmitMock.mockClear();
+      const emoteRes = gateway.handlePlayerEmote(p1, { emote: 'police_halt' });
+      expect(emoteRes).toEqual(
+        expect.objectContaining({
+          ok: true,
+          playerId: 'player-v1',
+          displayName: 'Voz1',
+          emote: 'police_halt',
+        }),
+      );
+      expect(serverToMock).toHaveBeenCalledWith('zone:madrid_centro');
+      expect(roomEmitMock).toHaveBeenCalledWith(
+        'player:emote',
+        expect.objectContaining({
+          playerId: 'player-v1',
+          emote: 'police_halt',
+        }),
+      );
+
+      expect(
+        gateway.handlePlayerEmote(p1, { emote: 'invalid_emote' as any }),
+      ).toEqual({ ok: false, error: 'Invalid emote' });
     });
   });
 });

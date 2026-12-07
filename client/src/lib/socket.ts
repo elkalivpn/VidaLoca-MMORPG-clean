@@ -89,6 +89,8 @@ export interface SpatialPlayer {
   vehicleId?: string;
   vehicleClass?: string;
   isDrifting?: boolean;
+  isPassive?: boolean;
+  emote?: string;
   speed?: number;
   isMoving?: boolean;
   lifestyle?: string;
@@ -180,4 +182,99 @@ export interface PursuitAlert {
   outcome?: string;
   message?: string;
   timestamp: string;
+}
+
+export interface E2eePeerKeyRecord {
+  playerId: string;
+  displayName?: string;
+  publicKeyJwk: JsonWebKey;
+  fingerprint?: string;
+}
+
+export interface EncryptedDmEvent {
+  id?: string;
+  fromPlayerId: string;
+  fromDisplayName?: string;
+  targetPlayerId: string;
+  iv: string;
+  ciphertext: string;
+  senderFingerprint?: string;
+  timestamp?: string;
+}
+
+export interface VoiceSignalEvent {
+  targetPlayerId: string;
+  fromPlayerId?: string;
+  fromDisplayName?: string;
+  type: 'offer' | 'answer' | 'ice';
+  sdp?: RTCSessionDescriptionInit;
+  candidate?: RTCIceCandidateInit;
+}
+
+export interface PlayerPassiveUpdatedEvent {
+  playerId: string;
+  displayName?: string;
+  isPassive: boolean;
+  timestamp?: string;
+}
+
+export interface PlayerEmoteEvent {
+  playerId: string;
+  displayName?: string;
+  emote: string;
+  durationMs?: number;
+  timestamp?: string;
+}
+
+export function emitE2eeRegister(payload: {
+  publicKeyJwk: JsonWebKey;
+  fingerprint: string;
+}) {
+  if (!socket?.connected) return;
+  socket.emit('chat:e2ee:register', payload);
+}
+
+export function emitEncryptedDm(payload: {
+  targetPlayerId: string;
+  iv: string;
+  ciphertext: string;
+  senderFingerprint?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!socket?.connected) {
+    return Promise.resolve({
+      ok: false,
+      error: 'Sin conexión en tiempo real al servidor',
+    });
+  }
+  return new Promise((resolve) => {
+    socket!.emit(
+      'chat:dm:encrypted',
+      payload,
+      (res?: { ok?: boolean; error?: string }) => {
+        if (res && res.ok === false) {
+          resolve({
+            ok: false,
+            error: res.error || 'No se pudo enviar DM cifrado',
+          });
+        } else {
+          resolve({ ok: true });
+        }
+      },
+    );
+  });
+}
+
+export function emitVoiceSignal(payload: VoiceSignalEvent) {
+  if (!socket?.connected) return;
+  socket.emit('voice:signal', payload);
+}
+
+export function emitPassiveToggle(isPassive: boolean) {
+  if (!socket?.connected) return;
+  socket.emit('player:passive', { isPassive });
+}
+
+export function emitPlayerEmote(emote: string) {
+  if (!socket?.connected) return;
+  socket.emit('player:emote', { emote });
 }

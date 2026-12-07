@@ -17,6 +17,8 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SecurityAuditService } from '../security/security-audit.service';
+import { VaultCryptoService } from '../security/vault-crypto.service';
+import { AntiCheatService } from '../security/anti-cheat.service';
 import { CreatePayPalOrderDto } from './dto/payments.dto';
 import {
   PAYPAL_STORE_PRODUCTS,
@@ -35,6 +37,8 @@ export class PaymentsService {
     private readonly configService: ConfigService,
     private readonly paypalClient: PayPalApiClient,
     @Optional() private readonly auditService?: SecurityAuditService,
+    @Optional() private readonly vaultCrypto?: VaultCryptoService,
+    @Optional() private readonly antiCheat?: AntiCheatService,
   ) {}
 
   getCatalog() {
@@ -99,6 +103,30 @@ export class PaymentsService {
     const num = Number(value);
     if (!Number.isFinite(num)) return NaN;
     return Math.round(num * 100);
+  }
+
+  private maskEmail(email: string | null | undefined): string | null {
+    if (!email || typeof email !== 'string') return null;
+    const trimmed = email.trim();
+    if (!trimmed) return null;
+    const atIndex = trimmed.indexOf('@');
+    if (atIndex <= 0) return '***';
+    const local = trimmed.slice(0, atIndex);
+    const domain = trimmed.slice(atIndex + 1);
+    return `${local[0]}***@${domain}`;
+  }
+
+  private protectRawMetadata(
+    payload: Record<string, unknown>,
+    fallback?: Prisma.InputJsonValue,
+  ): Prisma.InputJsonValue {
+    if (!this.vaultCrypto) {
+      return fallback ?? (payload as unknown as Prisma.InputJsonValue);
+    }
+    const encryptedEnvelope = this.vaultCrypto.encryptJson(payload);
+    return {
+      encryptedEnvelope,
+    } as unknown as Prisma.InputJsonValue;
   }
 
   private describeOrderReward(order: {
@@ -201,7 +229,12 @@ export class PaymentsService {
         vipDaysGranted: product.vipDaysGranted,
         battlePassSeasonId: activeSeasonId,
         status: PaymentOrderStatus.CREATED,
-        rawMetadata: paypalRes.raw as unknown as Prisma.InputJsonValue,
+        rawMetadata: this.protectRawMetadata(
+          paypalRes.raw && typeof paypalRes.raw === 'object'
+            ? (paypalRes.raw as unknown as Record<string, unknown>)
+            : { raw: paypalRes.raw },
+          paypalRes.raw as unknown as Prisma.InputJsonValue,
+        ),
       },
     });
 
@@ -250,6 +283,17 @@ export class PaymentsService {
     }
 
     if (order.player.userId !== userId) {
+      await this.antiCheat?.recordViolation({
+        userId,
+        rule: 'PAYMENT_ABUSE',
+        severity: 'HIGH',
+        evidence: {
+          reason: 'unauthorized_capture_attempt',
+          orderId: order.id,
+          externalOrderId: order.externalOrderId,
+          targetPlayerId: order.playerId,
+        },
+      });
       throw new ForbiddenException(
         'No tienes permiso para capturar esta orden de pago',
       );
@@ -319,6 +363,21 @@ export class PaymentsService {
           capturedCurrency,
         },
       });
+      await this.antiCheat?.recordViolation({
+        userId: actorUserId,
+        playerId: order.playerId,
+        rule: 'PAYMENT_ABUSE',
+        severity: 'HIGH',
+        evidence: {
+          reason: 'amount_currency_mismatch',
+          orderId: order.id,
+          externalOrderId: order.externalOrderId,
+          expectedEur: Number(order.amountEur),
+          expectedCurrency: order.currencyCode,
+          capturedValue: capture.amount?.value,
+          capturedCurrency,
+        },
+      });
       throw new BadRequestException(
         'El importe o divisa capturado no coincide con la orden original',
       );
@@ -344,6 +403,14 @@ export class PaymentsService {
   }) {
     const { order, externalCaptureId, payerEmail, rawMetadata } = input;
     const now = new Date();
+    const maskedEmail = this.maskEmail(payerEmail);
+    const protectedMetadata = this.protectRawMetadata(
+      {
+        payerEmail: payerEmail ?? null,
+        paypalPayload: rawMetadata,
+      },
+      rawMetadata,
+    );
 
     const result = await this.prisma.$transaction(async (tx) => {
       const lock = await tx.paymentOrder.updateMany({
@@ -354,8 +421,8 @@ export class PaymentsService {
         data: {
           status: PaymentOrderStatus.COMPLETED,
           externalCaptureId,
-          payerEmail,
-          rawMetadata,
+          payerEmail: maskedEmail,
+          rawMetadata: protectedMetadata,
           completedAt: now,
         },
       });
@@ -608,6 +675,20 @@ export class PaymentsService {
             this.logger.warn(
               `Webhook capture mismatch for order ${relatedOrderId}`,
             );
+            await this.antiCheat?.recordViolation({
+              playerId: order.playerId,
+              rule: 'PAYMENT_ABUSE',
+              severity: 'HIGH',
+              evidence: {
+                reason: 'webhook_capture_mismatch',
+                orderId: order.id,
+                externalOrderId: relatedOrderId,
+                expectedEur: Number(order.amountEur),
+                expectedCurrency: order.currencyCode,
+                capturedValue: amount?.value,
+                capturedCurrency: amount?.currency_code,
+              },
+            });
           }
         }
       }

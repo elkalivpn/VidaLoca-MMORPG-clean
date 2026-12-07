@@ -23,6 +23,7 @@ import StatsBar from '@/components/StatsBar';
 import LoadingScreen from '@/components/LoadingScreen';
 import CasinoPanel from '@/components/CasinoPanel';
 import PanelErrorBoundary from '@/components/PanelErrorBoundary';
+import InGamePhone from '@/components/InGamePhone';
 import { useRealtime } from '@/hooks/useRealtime';
 
 type Tab =
@@ -51,6 +52,7 @@ export default function PlayPage() {
   );
   const [marketSubtabNonce, setMarketSubtabNonce] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [showConvertModal, setShowConvertModal] = useState(false);
   const [convertEmail, setConvertEmail] = useState('');
@@ -83,6 +85,16 @@ export default function PlayPage() {
     sendGlobalChat,
     joinZone,
     emitMove,
+    myFingerprint,
+    e2eePeers,
+    encryptedMessages,
+    sendEncryptedDm,
+    isPassive,
+    togglePassive,
+    activeEmotesRef,
+    sendEmote,
+    sendVoiceSignal,
+    subscribeVoiceSignal,
   } = useRealtime(Boolean(token));
 
   useEffect(() => {
@@ -482,6 +494,12 @@ export default function PlayPage() {
                 connected={connected}
                 localPlayerId={playerId || player.id}
                 onNavigateTab={(t) => setTab(t)}
+                isPassive={isPassive}
+                onTogglePassive={() => togglePassive()}
+                activeEmotesRef={activeEmotesRef}
+                onSendEmote={sendEmote}
+                onSendVoiceSignal={sendVoiceSignal}
+                onSubscribeVoiceSignal={subscribeVoiceSignal}
               />
             )}
             {tab === 'mapa' && (
@@ -521,12 +539,31 @@ export default function PlayPage() {
           <ChatPanel
             messages={messages}
             connected={connected}
+            localPlayerId={playerId || player.id}
+            myFingerprint={myFingerprint}
+            e2eePeers={e2eePeers}
+            encryptedMessages={encryptedMessages}
+            onSendEncryptedDm={sendEncryptedDm}
             onSend={(text, scope) =>
               scope === 'global' ? sendGlobalChat(text) : sendZoneChat(text)
             }
           />
         </aside>
       </div>
+
+      <InGamePhone
+        open={phoneOpen}
+        onToggle={() => setPhoneOpen((v) => !v)}
+        onClose={() => setPhoneOpen(false)}
+        currentTab={tab}
+        onSelectApp={(nextTab) => {
+          setTab(nextTab);
+          setMobileMenuOpen(false);
+        }}
+        player={player}
+        isPassive={isPassive}
+        onTogglePassive={() => togglePassive()}
+      />
 
       {/* Mobile Bottom Quick-Navigation Bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 grid grid-cols-6 border-t border-zinc-800 bg-zinc-950/95 backdrop-blur-md">

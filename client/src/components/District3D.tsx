@@ -28,8 +28,13 @@ import {
   type PlayerMovePayload,
   type RemoteCombatShot,
   type SpatialPlayer,
+  type VoiceSignalEvent,
 } from '@/lib/socket';
 import type { PlayerAppearance3D, VehicleClass3D } from '@/lib/appearance3d';
+import { api } from '@/lib/api';
+import { ProximityVoiceManager, type VoiceStateSnapshot } from '@/lib/voice';
+import { RADIO_STATIONS, urbanRadio, type RadioStationId } from '@/lib/radio';
+import type { ActiveEmoteEntry } from '@/hooks/useRealtime';
 import {
   playCrashSfx,
   playEnginePulseSfx,
@@ -62,13 +67,25 @@ export type DistrictPlayerInfo = {
 };
 
 export interface DistrictPoi {
-  id: 'movidas' | 'garaje' | 'piso_franco' | 'comisaria';
+  id: 'movidas' | 'garaje' | 'piso_franco' | 'comisaria' | 'casino';
   title: string;
   subtitle: string;
   x: number;
   z: number;
   color: string;
   hex: number;
+}
+
+export interface ActiveMission3D {
+  id: string;
+  progress: number;
+  status: string;
+  template?: {
+    id?: string;
+    title: string;
+    description: string;
+    rewardEuros: number;
+  };
 }
 
 export type CombatHitResult = {
@@ -106,6 +123,19 @@ export interface District3DProps {
   ) => () => void;
   onRefreshPlayer?: () => Promise<void> | void;
   onChanged?: () => void;
+  activeMissions?: ActiveMission3D[];
+  onAdvanceMission?: (
+    missionId: string,
+    approach?: string,
+  ) => Promise<void> | void;
+  isPassive?: boolean;
+  onTogglePassive?: () => void;
+  activeEmotesRef?: MutableRefObject<Map<string, ActiveEmoteEntry>>;
+  onSendEmote?: (emote: string) => void;
+  onSendVoiceSignal?: (signal: VoiceSignalEvent) => void;
+  onSubscribeVoiceSignal?: (
+    cb: (signal: VoiceSignalEvent) => void,
+  ) => () => void;
 }
 
 type VibeTheme = {
@@ -199,8 +229,8 @@ const VIBE_THEMES: Record<string, VibeTheme> = {
 const POIS: DistrictPoi[] = [
   {
     id: 'movidas',
-    title: 'Tablón de Movidas',
-    subtitle: 'Encargos y golpes del barrio',
+    title: 'Club VIP & Movidas',
+    subtitle: 'Encargos, golpes y club nocturno',
     x: 11,
     z: -11,
     color: '#f59e0b',
@@ -208,8 +238,8 @@ const POIS: DistrictPoi[] = [
   },
   {
     id: 'garaje',
-    title: 'Garaje Clandestino',
-    subtitle: 'Vehículos, tuneo y escape',
+    title: 'Taller / Garaje 3D',
+    subtitle: 'Pintura, neón, llantas y vehículos',
     x: -11,
     z: -11,
     color: '#38bdf8',
@@ -217,8 +247,8 @@ const POIS: DistrictPoi[] = [
   },
   {
     id: 'piso_franco',
-    title: 'Piso Franco',
-    subtitle: 'Camino, refugio y propiedades',
+    title: 'Piso Franco 3D',
+    subtitle: 'Descanso, calor, alijo y propiedades',
     x: -11,
     z: 11,
     color: '#a855f7',
@@ -233,9 +263,92 @@ const POIS: DistrictPoi[] = [
     color: '#ef4444',
     hex: 0xef4444,
   },
+  {
+    id: 'casino',
+    title: 'Casino Clandestino',
+    subtitle: 'Ruleta VIP y Dados en vivo',
+    x: 15,
+    z: -7,
+    color: '#ec4899',
+    hex: 0xec4899,
+  },
 ];
 
-type AABB = { minX: number; maxX: number; minZ: number; maxZ: number; h: number };
+const SAFE_ZONE_RADIUS = 18;
+
+const MISSION_GPS_SPOTS: Array<[number, number]> = [
+  [14, -24],
+  [-14, -24],
+  [24, 14],
+  [-24, 14],
+  [0, -28],
+  [28, 0],
+  [-28, 0],
+  [0, 28],
+];
+
+function computeMissionGpsPos(missionId: string): { x: number; z: number } {
+  let hash = 0;
+  for (let i = 0; i < missionId.length; i++) {
+    hash = (hash * 31 + missionId.charCodeAt(i)) >>> 0;
+  }
+  const [x, z] = MISSION_GPS_SPOTS[hash % MISSION_GPS_SPOTS.length];
+  return { x, z };
+}
+
+type TimeMode = 'auto' | 'day' | 'sunset' | 'night';
+
+const TIME_MODE_LABELS: Record<TimeMode, string> = {
+  auto: '🌓 Auto',
+  day: '☀️ Día',
+  sunset: '🌇 Atardecer',
+  night: '🌙 Noche',
+};
+
+const EMOTE_OPTIONS = [
+  { id: 'saludar', label: '👋 Saludar' },
+  { id: 'rendirse', label: '🙌 Rendirse' },
+  { id: 'bailar', label: '💃 Bailar' },
+  { id: 'flex', label: '💪 Flex' },
+  { id: 'policia', label: '🚔 Alto Policía' },
+  { id: 'trato', label: '🤝 Trato' },
+] as const;
+
+const CAR_PAINT_SWATCHES = [
+  { label: 'Obsidiana', hex: '#18181b' },
+  { label: 'Rojo Fuego', hex: '#dc2626' },
+  { label: 'Azul Cobalto', hex: '#2563eb' },
+  { label: 'Ámbar Oro', hex: '#d97706' },
+  { label: 'Verde Esmeralda', hex: '#15803d' },
+  { label: 'Morado VIP', hex: '#7c3aed' },
+  { label: 'Blanco Perla', hex: '#e4e4e7' },
+  { label: 'Naranja Apex', hex: '#ea580c' },
+] as const;
+
+const NEON_SWATCHES = [
+  { label: 'Cian Neón', hex: '#00d4ff' },
+  { label: 'Ámbar Oro', hex: '#fbbf24' },
+  { label: 'Rosa Club', hex: '#ec4899' },
+  { label: 'Verde Toxic', hex: '#22c55e' },
+  { label: 'Violeta', hex: '#a855f7' },
+  { label: 'Rojo Racing', hex: '#ef4444' },
+] as const;
+
+const RIM_GLOW_SWATCHES = [
+  { label: 'Cromo', hex: '#e4e4e7', emissive: false },
+  { label: 'Oro 24K', hex: '#fbbf24', emissive: true },
+  { label: 'Neón Cian', hex: '#38bdf8', emissive: true },
+  { label: 'Rosa VIP', hex: '#ec4899', emissive: true },
+  { label: 'Esmeralda', hex: '#22c55e', emissive: true },
+] as const;
+
+type AABB = {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  h: number;
+};
 
 type QualityTier = 'high' | 'medium' | 'low';
 
@@ -263,6 +376,7 @@ type RemoteAvatarEntry = {
   isMoving: boolean;
   isDriving: boolean;
   isDrifting: boolean;
+  isPassive: boolean;
   displayName: string;
   hp: number;
   hudGroup: THREE.Group;
@@ -270,6 +384,8 @@ type RemoteAvatarEntry = {
   hpBarFill: THREE.Mesh;
   hpBarMat: THREE.MeshBasicMaterial;
   labelSprite: THREE.Sprite;
+  emoteSprite?: THREE.Sprite;
+  activeEmoteText?: string;
 };
 
 type SmokeParticle = {
@@ -391,6 +507,40 @@ function createNameLabelSprite(name: string, accent = '#f59e0b'): THREE.Sprite {
   return sprite;
 }
 
+function createEmoteBadgeSprite(text: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 320, 64);
+    ctx.fillStyle = 'rgba(24, 24, 27, 0.92)';
+    ctx.beginPath();
+    ctx.roundRect(14, 8, 292, 46, 18);
+    ctx.fill();
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text.slice(0, 22), 160, 32);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: false,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(3.4, 0.68, 1);
+  sprite.position.set(0, 3.25, 0);
+  return sprite;
+}
+
 function disposeObject3D(root: THREE.Object3D) {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
@@ -462,6 +612,14 @@ export default function District3D({
   onSubscribeCombatDamaged,
   onRefreshPlayer,
   onChanged,
+  activeMissions = [],
+  onAdvanceMission,
+  isPassive = false,
+  onTogglePassive,
+  activeEmotesRef,
+  onSendEmote,
+  onSendVoiceSignal,
+  onSubscribeVoiceSignal,
 }: District3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const radarCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -480,6 +638,9 @@ export default function District3D({
   });
   const [nearbyPoi, setNearbyPoi] = useState<DistrictPoi | null>(null);
   const [activePoi, setActivePoi] = useState<DistrictPoi | null>(null);
+  const [nearbyMission, setNearbyMission] = useState<ActiveMission3D | null>(
+    null,
+  );
   const [remoteCount, setRemoteCount] = useState(0);
   const [sprintTouch, setSprintTouch] = useState(false);
   const [inVehicle, setInVehicle] = useState(false);
@@ -495,6 +656,51 @@ export default function District3D({
   const [rainEnabled, setRainEnabled] = useState(
     vibe === 'street' || vibe === 'nightlife',
   );
+  const [timeMode, setTimeMode] = useState<TimeMode>('auto');
+  const [cameraMode, setCameraMode] = useState<'3p' | '1p'>('3p');
+  const [inSafeZone, setInSafeZone] = useState(true);
+  const [emoteWheelOpen, setEmoteWheelOpen] = useState(false);
+  const [localEmoteBanner, setLocalEmoteBanner] = useState<string | null>(null);
+  const [radioStation, setRadioStation] = useState<RadioStationId>(() =>
+    urbanRadio.getStation(),
+  );
+  const [voiceState, setVoiceState] = useState<VoiceStateSnapshot>({
+    pttActive: false,
+    muted: false,
+    permission: 'prompt',
+    connectedPeers: [],
+    audiblePeers: [],
+    error: null,
+  });
+
+  // Live 3D Garaje visual customization overrides
+  const [customCarPaint, setCustomCarPaint] = useState<string>('');
+  const [customUnderglow, setCustomUnderglow] = useState<string>('');
+  const [customRimHex, setCustomRimHex] = useState<string>('');
+  const [customRimEmissive, setCustomRimEmissive] = useState(false);
+
+  // Inline Casino Clandestino mini-play inside 3D POI modal
+  const [casinoBet, setCasinoBet] = useState(50);
+  const [casinoBusy, setCasinoBusy] = useState(false);
+  const [casinoFeed, setCasinoFeed] = useState<string | null>(null);
+  const [movidasSubtab, setMovidasSubtab] = useState<'actions' | 'vip'>(
+    'actions',
+  );
+
+  // 60-Second Action Onboarding Tracker
+  const [onboarding, setOnboarding] = useState<{
+    vehicle: boolean;
+    drift: boolean;
+    poi: boolean;
+    dismissed: boolean;
+  }>(() => {
+    if (typeof window !== 'undefined') {
+      const done = localStorage.getItem('vidaloca_3d_onboarding_done') === '1';
+      return { vehicle: done, drift: done, poi: done, dismissed: done };
+    }
+    return { vehicle: false, drift: false, poi: false, dismissed: false };
+  });
+
   const [hp, setHp] = useState(100);
   const [armor, setArmor] = useState(40);
   const [adrenaline, setAdrenaline] = useState(0);
@@ -515,14 +721,35 @@ export default function District3D({
   const driftTouchRef = useRef(false);
   const inVehicleRef = useRef(false);
   const rainEnabledRef = useRef(rainEnabled);
+  const timeModeRef = useRef<TimeMode>(timeMode);
+  const cameraModeRef = useRef<'3p' | '1p'>(cameraMode);
+  const isPassiveRef = useRef(isPassive);
+  const inSafeZoneRef = useRef(true);
   const qualityTierRef = useRef<QualityTier>(qualityTier);
   const applyQualityFnRef = useRef<((tier: QualityTier) => void) | null>(null);
+  const applyTimeModeFnRef = useRef<((mode: TimeMode) => void) | null>(null);
+  const applyCarTuningFnRef = useRef<(() => void) | null>(null);
+  const hideoutRestFnRef = useRef<(() => void) | null>(null);
   const toggleVehicleFnRef = useRef<(() => void) | null>(null);
   const triggerPulseFnRef = useRef<(() => void) | null>(null);
   const triggerMeleeFnRef = useRef<(() => void) | null>(null);
   const rebuildLocalRigsFnRef = useRef<(() => void) | null>(null);
   const nearbyPoiRef = useRef<DistrictPoi | null>(null);
   const activePoiRef = useRef<DistrictPoi | null>(null);
+  const nearbyMissionRef = useRef<ActiveMission3D | null>(null);
+  const activeMissionsRef = useRef<ActiveMission3D[]>(activeMissions);
+  const activeEmotesPropRef = useRef(activeEmotesRef);
+  const onAdvanceMissionRef = useRef(onAdvanceMission);
+  const onSendEmoteRef = useRef(onSendEmote);
+  const onSendVoiceSignalRef = useRef(onSendVoiceSignal);
+  const onSubscribeVoiceSignalRef = useRef(onSubscribeVoiceSignal);
+  const voiceManagerRef = useRef<ProximityVoiceManager | null>(null);
+  const carTuningRef = useRef({
+    paint: '',
+    underglow: '',
+    rimHex: '',
+    rimEmissive: false,
+  });
   const emitMoveRef = useRef(emitMove);
   const onCombatHitRef = useRef(onCombatHit);
   const onSubscribeCombatShotRef = useRef(onSubscribeCombatShot);
@@ -577,6 +804,152 @@ export default function District3D({
   useEffect(() => {
     remoteShotsPropRef.current = remoteShotsRef;
   }, [remoteShotsRef]);
+
+  useEffect(() => {
+    activeMissionsRef.current = activeMissions;
+  }, [activeMissions]);
+
+  useEffect(() => {
+    activeEmotesPropRef.current = activeEmotesRef;
+  }, [activeEmotesRef]);
+
+  useEffect(() => {
+    onAdvanceMissionRef.current = onAdvanceMission;
+  }, [onAdvanceMission]);
+
+  useEffect(() => {
+    onSendEmoteRef.current = onSendEmote;
+  }, [onSendEmote]);
+
+  useEffect(() => {
+    onSendVoiceSignalRef.current = onSendVoiceSignal;
+  }, [onSendVoiceSignal]);
+
+  useEffect(() => {
+    onSubscribeVoiceSignalRef.current = onSubscribeVoiceSignal;
+  }, [onSubscribeVoiceSignal]);
+
+  useEffect(() => {
+    isPassiveRef.current = isPassive;
+  }, [isPassive]);
+
+  useEffect(() => {
+    timeModeRef.current = timeMode;
+    applyTimeModeFnRef.current?.(timeMode);
+  }, [timeMode]);
+
+  useEffect(() => {
+    cameraModeRef.current = cameraMode;
+  }, [cameraMode]);
+
+  useEffect(() => {
+    carTuningRef.current = {
+      paint: customCarPaint,
+      underglow: customUnderglow,
+      rimHex: customRimHex,
+      rimEmissive: customRimEmissive,
+    };
+    applyCarTuningFnRef.current?.();
+  }, [customCarPaint, customUnderglow, customRimHex, customRimEmissive]);
+
+  // Load saved local garage tuning
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = localStorage.getItem('vidaloca_car_tuning');
+      if (saved) {
+        const parsed = JSON.parse(saved) as {
+          paint?: string;
+          underglow?: string;
+          rimHex?: string;
+          rimEmissive?: boolean;
+        };
+        if (parsed.paint) setCustomCarPaint(parsed.paint);
+        if (parsed.underglow) setCustomUnderglow(parsed.underglow);
+        if (parsed.rimHex) setCustomRimHex(parsed.rimHex);
+        if (typeof parsed.rimEmissive === 'boolean') {
+          setCustomRimEmissive(parsed.rimEmissive);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  // Save garage tuning when edited
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!customCarPaint && !customUnderglow && !customRimHex) return;
+    try {
+      localStorage.setItem(
+        'vidaloca_car_tuning',
+        JSON.stringify({
+          paint: customCarPaint,
+          underglow: customUnderglow,
+          rimHex: customRimHex,
+          rimEmissive: customRimEmissive,
+        }),
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [customCarPaint, customUnderglow, customRimHex, customRimEmissive]);
+
+  // Subscribe to urban radio & cleanup on unmount
+  useEffect(() => {
+    const unsub = urbanRadio.subscribe((st) => setRadioStation(st));
+    return () => {
+      unsub();
+      urbanRadio.stop();
+    };
+  }, []);
+
+  // Initialize Proximity Voice Manager
+  useEffect(() => {
+    const mgr = new ProximityVoiceManager();
+    voiceManagerRef.current = mgr;
+    mgr.configure({
+      localPlayerId: localPlayerId || player.id || '',
+      sendSignal: (sig) => onSendVoiceSignalRef.current?.(sig),
+      onStateChange: (snap) => setVoiceState(snap),
+    });
+    const unsubSig = onSubscribeVoiceSignalRef.current?.((sig) => {
+      void mgr.handleSignal(sig);
+    });
+    return () => {
+      unsubSig?.();
+      mgr.destroy();
+      voiceManagerRef.current = null;
+    };
+  }, [localPlayerId, player.id]);
+
+  // Track 60-Second Onboarding milestones automatically
+  useEffect(() => {
+    setOnboarding((prev) => {
+      const next = {
+        vehicle: prev.vehicle || inVehicle,
+        drift: prev.drift || isDrifting || driftCombo.meters > 0,
+        poi: prev.poi || Boolean(activePoi),
+        dismissed: prev.dismissed,
+      };
+      if (
+        next.vehicle === prev.vehicle &&
+        next.drift === prev.drift &&
+        next.poi === prev.poi
+      ) {
+        return prev;
+      }
+      if (
+        next.vehicle &&
+        next.drift &&
+        next.poi &&
+        typeof window !== 'undefined'
+      ) {
+        localStorage.setItem('vidaloca_3d_onboarding_done', '1');
+      }
+      return next;
+    });
+  }, [inVehicle, isDrifting, driftCombo.meters, activePoi]);
 
   useEffect(() => {
     locationIdRef.current = player.locationId;
@@ -706,10 +1079,99 @@ export default function District3D({
   }, []);
 
   const handleInteract = useCallback(() => {
+    if (nearbyMissionRef.current && onAdvanceMissionRef.current) {
+      const targetMission = nearbyMissionRef.current;
+      showPopup(`🎯 Avanzando: ${targetMission.template?.title || 'Misión'}`);
+      void Promise.resolve(onAdvanceMissionRef.current(targetMission.id)).then(
+        () => {
+          setOnboarding((prev) => ({ ...prev, poi: true }));
+        },
+      );
+      return;
+    }
     if (nearbyPoiRef.current) {
       setActivePoi(nearbyPoiRef.current);
     }
+  }, [showPopup]);
+
+  const cycleTimeMode = useCallback(() => {
+    setTimeMode((prev) =>
+      prev === 'auto'
+        ? 'day'
+        : prev === 'day'
+          ? 'sunset'
+          : prev === 'sunset'
+            ? 'night'
+            : 'auto',
+    );
   }, []);
+
+  const toggleCameraMode = useCallback(() => {
+    setCameraMode((prev) => (prev === '3p' ? '1p' : '3p'));
+  }, []);
+
+  const triggerEmote = useCallback((label: string) => {
+    setEmoteWheelOpen(false);
+    setLocalEmoteBanner(label);
+    onSendEmoteRef.current?.(label);
+    window.setTimeout(() => {
+      setLocalEmoteBanner((curr) => (curr === label ? null : curr));
+    }, 4200);
+  }, []);
+
+  const handleVoicePtt = useCallback((active: boolean) => {
+    void voiceManagerRef.current?.setPushToTalk(active);
+  }, []);
+
+  const handleToggleVoiceMute = useCallback(() => {
+    const mgr = voiceManagerRef.current;
+    if (!mgr) return;
+    mgr.setMuted(!mgr.getState().muted);
+  }, []);
+
+  const handleQuickCasino = useCallback(
+    async (
+      mode: 'ROULETTE_RED' | 'ROULETTE_BLACK' | 'DICE_HIGH' | 'DICE_LOW',
+    ) => {
+      if (casinoBusy) return;
+      setCasinoBusy(true);
+      setCasinoFeed(null);
+      try {
+        if (mode === 'ROULETTE_RED' || mode === 'ROULETTE_BLACK') {
+          const res = await api.casinoRoulette({
+            bet: casinoBet,
+            currency: 'EUR',
+            betType: mode === 'ROULETTE_RED' ? 'RED' : 'BLACK',
+          });
+          setCasinoFeed(
+            res.won
+              ? `🎉 ¡Ganaste +${res.payout}€! (${res.outcomeNumber ?? res.resultNumber ?? ''})`
+              : `🎲 Salió ${res.outcomeNumber ?? res.resultNumber ?? ''} (${res.color ?? res.resultColor ?? ''})`,
+          );
+        } else {
+          const res = await api.casinoDice({
+            bet: casinoBet,
+            currency: 'EUR',
+            choice: mode === 'DICE_HIGH' ? 'HIGH' : 'LOW',
+          });
+          setCasinoFeed(
+            res.won
+              ? `🎉 Dados = ${res.total}: ¡+${res.payout}€!`
+              : `🎲 Dados = ${res.total}: sin premio`,
+          );
+        }
+        await onRefreshPlayerRef.current?.();
+        onChangedRef.current?.();
+      } catch (err: unknown) {
+        setCasinoFeed(
+          err instanceof Error ? err.message : 'Error en el casino clandestino',
+        );
+      } finally {
+        setCasinoBusy(false);
+      }
+    },
+    [casinoBet, casinoBusy],
+  );
 
   const updateStickFromClient = useCallback(
     (clientX: number, clientY: number) => {
@@ -829,7 +1291,11 @@ export default function District3D({
     );
     composer.addPass(bloomPass);
 
-    const cityTextures = createCityTextures(vibe, theme.windowLit, theme.windowDim);
+    const cityTextures = createCityTextures(
+      vibe,
+      theme.windowLit,
+      theme.windowDim,
+    );
 
     // Lights
     const hemi = new THREE.HemisphereLight(
@@ -1128,8 +1594,7 @@ export default function District3D({
         : isIndustrialZone && i % 2 === 1
           ? Math.max(8, Math.round(b.h * 0.55))
           : b.h;
-      const effectiveW =
-        isIndustrialZone && i % 2 === 1 ? b.w + 1.5 : b.w;
+      const effectiveW = isIndustrialZone && i % 2 === 1 ? b.w + 1.5 : b.w;
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(effectiveW, effectiveH, b.d),
         buildingMat,
@@ -1223,13 +1688,14 @@ export default function District3D({
       }
     }
 
-    // Streetlamps along main avenues
+    // Streetlamps along main avenues + Dynamic Day/Night Cycle
     const poleMat = new THREE.MeshStandardMaterial({
       color: 0x27272a,
       metalness: 0.7,
       roughness: 0.4,
     });
     const bulbMat = new THREE.MeshBasicMaterial({ color: theme.lampColor });
+    const streetPointLights: THREE.PointLight[] = [];
     const lampPositions: [number, number, boolean][] = [
       [-6.5, -16, true],
       [6.5, -16, false],
@@ -1257,8 +1723,132 @@ export default function District3D({
         const pt = new THREE.PointLight(theme.lampColor, 18, 22, 1.5);
         pt.position.set(lx, 4.6, lz);
         scene.add(pt);
+        streetPointLights.push(pt);
       }
     }
+
+    const resolveEffectiveTime = (
+      mode: TimeMode,
+    ): 'day' | 'sunset' | 'night' => {
+      if (mode !== 'auto') return mode;
+      const hr = new Date().getHours();
+      if (hr >= 7 && hr < 18) return 'day';
+      if (hr >= 18 && hr < 21) return 'sunset';
+      return 'night';
+    };
+
+    const applyTimeMode = (mode: TimeMode) => {
+      const eff = resolveEffectiveTime(mode);
+      if (eff === 'day') {
+        const daySky = new THREE.Color(0x38bdf8).lerp(
+          new THREE.Color(theme.sky),
+          0.22,
+        );
+        scene.background = daySky;
+        scene.fog = new THREE.FogExp2(daySky.getHex(), theme.fogDensity * 0.48);
+        dirLight.color.setHex(0xfffbeb);
+        dirLight.intensity = 1.65;
+        dirLight.position.set(24, 42, 18);
+        hemi.intensity = Math.max(1.1, theme.ambientIntensity + 0.3);
+        for (const pt of streetPointLights) pt.intensity = 2;
+      } else if (eff === 'sunset') {
+        const duskSky = new THREE.Color(0x7c2d12).lerp(
+          new THREE.Color(theme.sky),
+          0.45,
+        );
+        scene.background = duskSky;
+        scene.fog = new THREE.FogExp2(
+          duskSky.getHex(),
+          theme.fogDensity * 0.85,
+        );
+        dirLight.color.setHex(0xfb923c);
+        dirLight.intensity = 1.15;
+        dirLight.position.set(-28, 16, 22);
+        hemi.intensity = theme.ambientIntensity * 0.95;
+        for (const pt of streetPointLights) pt.intensity = 14;
+      } else {
+        scene.background = new THREE.Color(theme.sky);
+        scene.fog = new THREE.FogExp2(theme.sky, theme.fogDensity);
+        dirLight.color.setHex(0xcbd5e1);
+        dirLight.intensity = 0.75;
+        dirLight.position.set(18, 32, 16);
+        hemi.intensity = theme.ambientIntensity;
+        for (const pt of streetPointLights) pt.intensity = 22;
+      }
+    };
+    applyTimeModeFnRef.current = applyTimeMode;
+    applyTimeMode(timeModeRef.current);
+
+    // Safe Zone Ground Perimeter Ring (r = 18, Anti-RDM)
+    const safeZoneRing = new THREE.Mesh(
+      new THREE.RingGeometry(SAFE_ZONE_RADIUS - 0.16, SAFE_ZONE_RADIUS, 72),
+      new THREE.MeshBasicMaterial({
+        color: 0x22c55e,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.28,
+      }),
+    );
+    safeZoneRing.rotation.x = -Math.PI / 2;
+    safeZoneRing.position.y = 0.04;
+    scene.add(safeZoneRing);
+
+    // 3D Mission GPS Pillar + Directional Arrow
+    const missionPillarGroup = new THREE.Group();
+    const missionBeamMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.28,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const missionBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 1.15, 18, 20, 1, true),
+      missionBeamMat,
+    );
+    missionBeam.position.y = 9;
+    const missionRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const missionRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.45, 2.0, 32),
+      missionRingMat,
+    );
+    missionRing.rotation.x = -Math.PI / 2;
+    missionRing.position.y = 0.22;
+    const missionDiamond = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.72, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
+      }),
+    );
+    missionDiamond.position.y = 2.6;
+    const missionLabel = createNameLabelSprite('🎯 GPS Misión [E]', '#38bdf8');
+    missionLabel.position.set(0, 4.1, 0);
+    missionPillarGroup.add(
+      missionBeam,
+      missionRing,
+      missionDiamond,
+      missionLabel,
+    );
+    missionPillarGroup.visible = false;
+    scene.add(missionPillarGroup);
+
+    const gpsArrowGroup = new THREE.Group();
+    const gpsArrowCone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.22, 0.65, 10),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24 }),
+    );
+    gpsArrowCone.rotation.x = Math.PI / 2;
+    gpsArrowGroup.add(gpsArrowCone);
+    gpsArrowGroup.visible = false;
+    scene.add(gpsArrowGroup);
 
     // Interactive POIs
     const poiMeshes: Array<{
@@ -1335,8 +1925,12 @@ export default function District3D({
     enableCastShadows(localRig.group);
     localRig.group.position.set(initialPose.px, 0, initialPose.pz);
     localRig.group.rotation.y = initialPose.pRotY;
-    localRig.group.visible = !initialPose.inVehicle;
+    localRig.group.visible =
+      !initialPose.inVehicle && cameraModeRef.current !== '1p';
     scene.add(localRig.group);
+
+    let localEmoteSprite: THREE.Sprite | null = null;
+    let localEmoteKey = '';
 
     let carRig = buildLocalVehicle(initialApp);
     enableCastShadows(carRig.group);
@@ -1344,6 +1938,53 @@ export default function District3D({
     carRig.group.rotation.y = initialPose.cHeading;
     carRig.headlightGlow.intensity = initialPose.inVehicle ? 10 : 0;
     scene.add(carRig.group);
+
+    const applyCarTuningToRig = (rig: VehicleRig) => {
+      const tuning = carTuningRef.current;
+      if (tuning.paint && /^#[0-9a-f]{6}$/i.test(tuning.paint)) {
+        const paintHex = Number.parseInt(tuning.paint.slice(1), 16);
+        rig.chassis.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          const mat = mesh.material as THREE.MeshPhysicalMaterial;
+          if (mat && mat.isMeshPhysicalMaterial && !mat.transparent) {
+            mat.color.setHex(paintHex);
+          }
+        });
+      }
+      if (tuning.underglow && /^#[0-9a-f]{6}$/i.test(tuning.underglow)) {
+        const glowHex = Number.parseInt(tuning.underglow.slice(1), 16);
+        for (const child of rig.group.children) {
+          const mesh = child as THREE.Mesh;
+          if (
+            mesh.isMesh &&
+            Math.abs(mesh.rotation.x + Math.PI / 2) < 0.05 &&
+            mesh.material instanceof THREE.MeshBasicMaterial
+          ) {
+            mesh.material.color.setHex(glowHex);
+            mesh.material.opacity = 0.65;
+          }
+        }
+      }
+      if (tuning.rimHex && /^#[0-9a-f]{6}$/i.test(tuning.rimHex)) {
+        const rimColorHex = Number.parseInt(tuning.rimHex.slice(1), 16);
+        const wheels = [...rig.frontWheels, ...rig.rearWheels];
+        for (const w of wheels) {
+          w.traverse((obj) => {
+            const mesh = obj as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            const mat = mesh.material as THREE.MeshStandardMaterial;
+            if (mat && mat.isMeshStandardMaterial && mat.metalness >= 0.8) {
+              mat.color.setHex(rimColorHex);
+              mat.emissive.setHex(tuning.rimEmissive ? rimColorHex : 0x000000);
+              mat.emissiveIntensity = tuning.rimEmissive ? 0.95 : 0;
+            }
+          });
+        }
+      }
+    };
+    applyCarTuningFnRef.current = () => applyCarTuningToRig(carRig);
+    applyCarTuningToRig(carRig);
 
     inVehicleRef.current = initialPose.inVehicle;
 
@@ -1377,7 +2018,7 @@ export default function District3D({
       enableCastShadows(localRig.group);
       localRig.group.position.copy(pPos);
       localRig.group.rotation.y = pRotY;
-      localRig.group.visible = !wasInCar;
+      localRig.group.visible = !wasInCar && cameraModeRef.current !== '1p';
       scene.add(localRig.group);
 
       scene.remove(carRig.group);
@@ -1387,6 +2028,7 @@ export default function District3D({
       carRig.group.position.copy(cPos);
       carRig.group.rotation.y = cRotY;
       carRig.headlightGlow.intensity = wasInCar ? 10 : 0;
+      applyCarTuningToRig(carRig);
       scene.add(carRig.group);
     };
 
@@ -1909,6 +2551,14 @@ export default function District3D({
       }
     };
 
+    hideoutRestFnRef.current = () => {
+      localHp = 100;
+      localArmor = 40;
+      setHp(100);
+      setArmor(40);
+      showPopup('🛋️ Descansaste en el Piso Franco · Salud y Blindaje al 100%');
+    };
+
     // Active Ballistic Projectiles & Combat Pulse Effects [Q]
     const bulletGeo = new THREE.BoxGeometry(0.11, 0.11, 0.95);
     const playerBulletMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
@@ -2120,12 +2770,14 @@ export default function District3D({
         tier === 'low' ? 100 : tier === 'medium' ? 220 : RAIN_COUNT;
       rainGeo.setDrawRange(0, activeRain * 2);
 
-      const maxPeds = tier === 'low' ? 2 : tier === 'medium' ? 4 : pedestrians.length;
+      const maxPeds =
+        tier === 'low' ? 2 : tier === 'medium' ? 4 : pedestrians.length;
       pedestrians.forEach((ped, idx) => {
         ped.rig.group.visible = idx < maxPeds;
       });
 
-      const maxCars = tier === 'low' ? 2 : tier === 'medium' ? 3 : trafficCars.length;
+      const maxCars =
+        tier === 'low' ? 2 : tier === 'medium' ? 3 : trafficCars.length;
       trafficCars.forEach((car, idx) => {
         car.group.visible = idx < maxCars;
       });
@@ -2311,16 +2963,28 @@ export default function District3D({
       }
 
       if (bestRemote && (!bestThug || bestRemote.dist <= bestThug.dist)) {
-        spawnBloodBurst(bestRemote.x, 1.15, bestRemote.z, 14);
-        spawnBloodDecal(bestRemote.x, bestRemote.z, 0.95);
-        playImpactBloodSfx();
-        cameraShake = Math.max(cameraShake, 0.18);
-        localAdrenaline = Math.min(100, localAdrenaline + 12);
-        emitCombatPvpHit({
-          targetPlayerId: bestRemote.id,
-          attackType: 'MELEE',
-          weaponType: 'FISTS',
-        });
+        const targetEntry = remoteAvatars.get(bestRemote.id);
+        const targetInSafe =
+          Math.hypot(bestRemote.x, bestRemote.z) <= SAFE_ZONE_RADIUS;
+        if (
+          isPassiveRef.current ||
+          inSafeZoneRef.current ||
+          targetEntry?.isPassive ||
+          targetInSafe
+        ) {
+          showPopup('🛡️ Zona Segura / Modo Pasivo: combate PvP desactivado');
+        } else {
+          spawnBloodBurst(bestRemote.x, 1.15, bestRemote.z, 14);
+          spawnBloodDecal(bestRemote.x, bestRemote.z, 0.95);
+          playImpactBloodSfx();
+          cameraShake = Math.max(cameraShake, 0.18);
+          localAdrenaline = Math.min(100, localAdrenaline + 12);
+          emitCombatPvpHit({
+            targetPlayerId: bestRemote.id,
+            attackType: 'MELEE',
+            weaponType: 'FISTS',
+          });
+        }
       } else if (bestThug) {
         const thug = bestThug.thug;
         thug.hp -= 50;
@@ -2440,6 +3104,7 @@ export default function District3D({
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
           target.isContentEditable)
       ) {
         return;
@@ -2459,21 +3124,44 @@ export default function District3D({
         toggleVehicleMode();
       } else if (k === 'q' && !e.repeat) {
         triggerCombatPulse();
-      } else if (k === 'v' && !e.repeat) {
+      } else if (k === 'x' && !e.repeat) {
         triggerMeleeAttack();
-      } else if (k === 'e' && nearbyPoiRef.current) {
-        if (activePoiRef.current?.id === nearbyPoiRef.current.id) {
-          setActivePoi(null);
-        } else {
-          setActivePoi(nearbyPoiRef.current);
+      } else if (k === 'v' && !e.repeat) {
+        void voiceManagerRef.current?.setPushToTalk(true);
+      } else if (k === 'c' && !e.repeat) {
+        setCameraMode((prev) => (prev === '3p' ? '1p' : '3p'));
+      } else if (k === 'b' && !e.repeat) {
+        setEmoteWheelOpen((prev) => !prev);
+      } else if (k === 'e' && !e.repeat) {
+        if (nearbyMissionRef.current && onAdvanceMissionRef.current) {
+          const targetMission = nearbyMissionRef.current;
+          showPopup(
+            `🎯 Avanzando: ${targetMission.template?.title || 'Misión'}`,
+          );
+          void Promise.resolve(
+            onAdvanceMissionRef.current(targetMission.id),
+          ).then(() => {
+            setOnboarding((prev) => ({ ...prev, poi: true }));
+          });
+        } else if (nearbyPoiRef.current) {
+          if (activePoiRef.current?.id === nearbyPoiRef.current.id) {
+            setActivePoi(null);
+          } else {
+            setActivePoi(nearbyPoiRef.current);
+          }
         }
-      } else if (k === 'escape' && activePoiRef.current) {
-        setActivePoi(null);
+      } else if (k === 'escape') {
+        if (activePoiRef.current) setActivePoi(null);
+        setEmoteWheelOpen(false);
       }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      keysRef.current[e.key.toLowerCase()] = false;
+      const k = e.key.toLowerCase();
+      keysRef.current[k] = false;
+      if (k === 'v') {
+        void voiceManagerRef.current?.setPushToTalk(false);
+      }
     };
 
     const onWindowBlur = () => {
@@ -2582,7 +3270,12 @@ export default function District3D({
       return false;
     };
 
-    const drawRadar = (px: number, pz: number, rotY: number) => {
+    const drawRadar = (
+      px: number,
+      pz: number,
+      rotY: number,
+      missionGps: { x: number; z: number } | null,
+    ) => {
       const canvas = radarCanvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
@@ -2595,7 +3288,7 @@ export default function District3D({
       ctx.clearRect(0, 0, size, size);
 
       // Background
-      ctx.fillStyle = 'rgba(9, 9, 11, 0.85)';
+      ctx.fillStyle = 'rgba(9, 9, 11, 0.88)';
       ctx.beginPath();
       ctx.arc(half, half, half - 2, 0, Math.PI * 2);
       ctx.fill();
@@ -2611,60 +3304,97 @@ export default function District3D({
       ctx.fillRect(half - 5 * scale, 0, 10 * scale, size);
       ctx.fillRect(0, half - 5 * scale, size, 10 * scale);
 
+      // Safe Zone green circle (r = 18)
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.12)';
+      ctx.beginPath();
+      ctx.arc(half, half, SAFE_ZONE_RADIUS * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(34, 197, 94, 0.65)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
       // POIs
       for (const poi of POIS) {
         const rx = half + poi.x * scale;
         const ry = half + poi.z * scale;
         ctx.fillStyle = poi.color;
         ctx.beginPath();
-        ctx.arc(rx, ry, 3.5, 0, Math.PI * 2);
+        ctx.arc(rx, ry, 3.4, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Remote players
-      ctx.fillStyle = '#38bdf8';
-      for (const entry of remoteAvatars.values()) {
-        const rx = half + entry.rig.group.position.x * scale;
-        const ry = half + entry.rig.group.position.z * scale;
+      // Active Mission GPS Marker
+      if (missionGps) {
+        const mx = half + missionGps.x * scale;
+        const my = half + missionGps.z * scale;
+        const pulse = 5 + Math.sin(performance.now() * 0.008) * 2;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(rx, ry, 3, 0, Math.PI * 2);
+        ctx.arc(mx, my, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(mx, my, 3.2, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Hostile street thugs (red blips)
-      ctx.fillStyle = '#ef4444';
+      // Remote players (green if passive, red if active)
+      for (const entry of remoteAvatars.values()) {
+        const tPos =
+          entry.isDriving && entry.vehicleRig
+            ? entry.vehicleRig.group.position
+            : entry.rig.group.position;
+        const rx = half + tPos.x * scale;
+        const ry = half + tPos.z * scale;
+        ctx.fillStyle = entry.isPassive ? '#22c55e' : '#ef4444';
+        ctx.beginPath();
+        ctx.arc(rx, ry, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fafafa';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+
+      // Hostile street thugs (amber-orange blips)
+      ctx.fillStyle = '#f97316';
       for (const thug of thugs) {
         if (!thug.alive) continue;
         const rx = half + thug.rig.group.position.x * scale;
         const ry = half + thug.rig.group.position.z * scale;
-        ctx.beginPath();
-        ctx.arc(rx, ry, 3.2, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(rx - 2, ry - 2, 4, 4);
       }
 
-      // Local player
+      // Local player directional arrow
       const lx = half + px * scale;
       const ly = half + pz * scale;
       ctx.save();
       ctx.translate(lx, ly);
-      ctx.rotate(-rotY);
+      ctx.rotate(-rotY + Math.PI);
       ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.arc(0, 0, 14, Math.PI * 0.3, Math.PI * 0.7);
+      ctx.arc(0, 0, 14, -Math.PI * 0.7, -Math.PI * 0.3);
       ctx.closePath();
       ctx.fill();
-      ctx.restore();
 
-      ctx.fillStyle = '#f59e0b';
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = '#09090b';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(lx, ly, 4, 0, Math.PI * 2);
+      ctx.moveTo(0, -6.5);
+      ctx.lineTo(4.5, 4.5);
+      ctx.lineTo(0, 2);
+      ctx.lineTo(-4.5, 4.5);
+      ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      ctx.restore();
 
       ctx.restore();
 
       // Outer ring
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.5)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(half, half, half - 2, 0, Math.PI * 2);
@@ -2871,11 +3601,7 @@ export default function District3D({
           WORLD_LIMIT,
         );
         if (
-          !collidesWithBuilding(
-            carRig.group.position.x,
-            candZ,
-            vehicleCheckY,
-          )
+          !collidesWithBuilding(carRig.group.position.x, candZ, vehicleCheckY)
         ) {
           carRig.group.position.z = candZ;
         } else {
@@ -3328,15 +4054,26 @@ export default function District3D({
               const dPvp = Math.hypot(b.x - tPos.x, b.z - tPos.z);
               if (dPvp < hitR) {
                 removeBullet = true;
-                spawnBloodBurst(tPos.x, 1.15, tPos.z, 14);
-                spawnBloodDecal(tPos.x, tPos.z, 0.95);
-                playImpactBloodSfx();
-                localAdrenaline = Math.min(100, localAdrenaline + 14);
-                emitCombatPvpHit({
-                  targetPlayerId,
-                  attackType: 'SHOT',
-                  weaponType: 'PISTOL',
-                });
+                const targetInSafe =
+                  Math.hypot(tPos.x, tPos.z) <= SAFE_ZONE_RADIUS;
+                if (
+                  isPassiveRef.current ||
+                  inSafeZoneRef.current ||
+                  entry.isPassive ||
+                  targetInSafe
+                ) {
+                  showPopup('🛡️ Zona Segura / Pasivo: PvP bloqueado');
+                } else {
+                  spawnBloodBurst(tPos.x, 1.15, tPos.z, 14);
+                  spawnBloodDecal(tPos.x, tPos.z, 0.95);
+                  playImpactBloodSfx();
+                  localAdrenaline = Math.min(100, localAdrenaline + 14);
+                  emitCombatPvpHit({
+                    targetPlayerId,
+                    attackType: 'SHOT',
+                    weaponType: 'PISTOL',
+                  });
+                }
                 break;
               }
             }
@@ -3541,13 +4278,56 @@ export default function District3D({
       }
       wasMoving = isMoving;
 
-      // 3. Smooth Dynamic Camera (Orbit + Zoom + Speed-reactive Chase Cam + Shake)
+      // 3. Smooth Dynamic Camera (1st Person OR 3rd Person Orbit + Chase Cam + Shake)
       const shakeX =
         cameraShake > 0.01 ? (Math.random() - 0.5) * cameraShake : 0;
       const shakeY =
         cameraShake > 0.01 ? (Math.random() - 0.5) * cameraShake * 0.7 : 0;
+      const isFirstPerson = cameraModeRef.current === '1p';
+      if (!inVehicleRef.current) {
+        localRig.group.visible = !isFirstPerson;
+      }
 
-      if (inVehicleRef.current) {
+      if (isFirstPerson) {
+        if (inVehicleRef.current) {
+          const lookHeading = carHeading + camOrbitYawRef.current;
+          const fx = Math.sin(lookHeading);
+          const fz = Math.cos(lookHeading);
+          const carFx = Math.sin(carHeading);
+          const carFz = Math.cos(carHeading);
+          camera.position.set(
+            carRig.group.position.x + carFx * 0.65 + shakeX,
+            carRig.group.position.y + 1.32 + shakeY,
+            carRig.group.position.z + carFz * 0.65,
+          );
+          camTarget.set(
+            camera.position.x + fx * 12,
+            camera.position.y - camOrbitPitchRef.current * 4,
+            camera.position.z + fz * 12,
+          );
+          camera.lookAt(camTarget);
+        } else {
+          const lookHeading =
+            localRig.group.rotation.y + camOrbitYawRef.current;
+          const fx = Math.sin(lookHeading);
+          const fz = Math.cos(lookHeading);
+          camera.position.set(
+            localRig.group.position.x + shakeX,
+            localRig.group.position.y + 1.62 + shakeY,
+            localRig.group.position.z,
+          );
+          camTarget.set(
+            camera.position.x + fx * 12,
+            camera.position.y - camOrbitPitchRef.current * 5,
+            camera.position.z + fz * 12,
+          );
+          camera.lookAt(camTarget);
+        }
+        if (Math.abs(camera.fov - 72) > 0.05) {
+          camera.fov += (72 - camera.fov) * Math.min(1, dt * 8);
+          camera.updateProjectionMatrix();
+        }
+      } else if (inVehicleRef.current) {
         const speedRatio = THREE.MathUtils.clamp(currentSpeed / 34, 0, 1);
         const fx = Math.sin(carHeading);
         const fz = Math.cos(carHeading);
@@ -3601,7 +4381,14 @@ export default function District3D({
         }
       }
 
-      // 4. POI animations & proximity check
+      // 4. Safe Zone + POI animations + Mission GPS Pillar & Arrow
+      const distCenter = Math.hypot(activePlayerPos.x, activePlayerPos.z);
+      const isSafeNow = distCenter <= SAFE_ZONE_RADIUS;
+      if (inSafeZoneRef.current !== isSafeNow) {
+        inSafeZoneRef.current = isSafeNow;
+        setInSafeZone(isSafeNow);
+      }
+
       let closestPoi: DistrictPoi | null = null;
       let closestDist = 4.6;
       for (const item of poiMeshes) {
@@ -3609,8 +4396,8 @@ export default function District3D({
         item.beacon.position.y =
           2.1 + Math.sin(now * 0.003 + item.poi.x) * 0.25;
         const d = Math.hypot(
-          localRig.group.position.x - item.poi.x,
-          localRig.group.position.z - item.poi.z,
+          activePlayerPos.x - item.poi.x,
+          activePlayerPos.z - item.poi.z,
         );
         if (d < closestDist) {
           closestDist = d;
@@ -3622,7 +4409,84 @@ export default function District3D({
         setNearbyPoi(closestPoi);
       }
 
-      // 5. Remote players sync (On-foot OR 3D Vehicle + Drift Smoke)
+      const activeMissionObj =
+        activeMissionsRef.current.find(
+          (m) => m.status === 'IN_PROGRESS' || m.status === 'PENDING',
+        ) ?? null;
+      let activeMissionGps: { x: number; z: number } | null = null;
+      let nextNearbyMission: ActiveMission3D | null = null;
+      if (activeMissionObj) {
+        activeMissionGps = computeMissionGpsPos(activeMissionObj.id);
+        missionPillarGroup.visible = true;
+        missionPillarGroup.position.set(
+          activeMissionGps.x,
+          0,
+          activeMissionGps.z,
+        );
+        missionDiamond.rotation.y += dt * 2.2;
+        missionDiamond.position.y = 2.5 + Math.sin(now * 0.004) * 0.3;
+        missionBeamMat.opacity = 0.2 + Math.sin(now * 0.005) * 0.08;
+
+        const mDist = Math.hypot(
+          activePlayerPos.x - activeMissionGps.x,
+          activePlayerPos.z - activeMissionGps.z,
+        );
+        if (mDist < 4.6) {
+          nextNearbyMission = activeMissionObj;
+        }
+        if (mDist > 5.0) {
+          gpsArrowGroup.visible = true;
+          const dxM = activeMissionGps.x - activePlayerPos.x;
+          const dzM = activeMissionGps.z - activePlayerPos.z;
+          const angM = Math.atan2(dxM, dzM);
+          gpsArrowGroup.position.set(
+            activePlayerPos.x + Math.sin(angM) * 2.1,
+            activePlayerPos.y + (inVehicleRef.current ? 2.25 : 2.55),
+            activePlayerPos.z + Math.cos(angM) * 2.1,
+          );
+          gpsArrowGroup.rotation.y = angM;
+        } else {
+          gpsArrowGroup.visible = false;
+        }
+      } else {
+        missionPillarGroup.visible = false;
+        gpsArrowGroup.visible = false;
+      }
+      if (nearbyMissionRef.current?.id !== nextNearbyMission?.id) {
+        nearbyMissionRef.current = nextNearbyMission;
+        setNearbyMission(nextNearbyMission);
+      }
+
+      // Local floating emote badge sync
+      const localEmoteEntry = activeEmotesPropRef.current?.current.get(
+        localIdRef.current,
+      );
+      const localEmoteText =
+        localEmoteEntry && localEmoteEntry.expiresAt > Date.now()
+          ? localEmoteEntry.emote
+          : '';
+      if (localEmoteText !== localEmoteKey) {
+        localEmoteKey = localEmoteText;
+        if (localEmoteSprite) {
+          scene.remove(localEmoteSprite);
+          localEmoteSprite.material.map?.dispose();
+          localEmoteSprite.material.dispose();
+          localEmoteSprite = null;
+        }
+        if (localEmoteText) {
+          localEmoteSprite = createEmoteBadgeSprite(localEmoteText);
+          scene.add(localEmoteSprite);
+        }
+      }
+      if (localEmoteSprite) {
+        localEmoteSprite.position.set(
+          activePlayerPos.x,
+          activePlayerPos.y + (inVehicleRef.current ? 2.4 : 2.9),
+          activePlayerPos.z,
+        );
+      }
+
+      // 5. Remote players sync (On-foot OR 3D Vehicle + Drift Smoke + Passive + Emotes)
       const snapshotMap = remotePlayersRef.current;
       for (const [id, remote] of snapshotMap.entries()) {
         if (id === localIdRef.current) continue;
@@ -3635,6 +4499,7 @@ export default function District3D({
           : Boolean(remote.isMoving);
         const remoteDriving = remote.anim === 'drive';
         const remoteDrifting = Boolean(remote.isDrifting);
+        const remotePassive = Boolean(remote.isPassive);
         const remoteVehClass =
           (remote.vehicleClass as VehicleClass3D | undefined) ?? 'SUPERCAR';
 
@@ -3652,7 +4517,7 @@ export default function District3D({
 
           const labelSprite = createNameLabelSprite(
             remote.displayName || 'Jugador',
-            '#38bdf8',
+            remotePassive ? '#22c55e' : '#38bdf8',
           );
           labelSprite.position.set(0, 2.55, 0);
           hudGroup.add(labelSprite);
@@ -3692,6 +4557,7 @@ export default function District3D({
             isMoving: remoteMoving,
             isDriving: remoteDriving,
             isDrifting: remoteDrifting,
+            isPassive: remotePassive,
             vehicleClass: remoteVehClass,
             displayName: remote.displayName,
             hp: typeof remote.hp === 'number' ? remote.hp : 100,
@@ -3709,9 +4575,42 @@ export default function District3D({
           entry.isMoving = remoteMoving;
           entry.isDriving = remoteDriving;
           entry.isDrifting = remoteDrifting;
+          if (entry.isPassive !== remotePassive) {
+            entry.isPassive = remotePassive;
+            entry.hudGroup.remove(entry.labelSprite);
+            entry.labelSprite.material.map?.dispose();
+            entry.labelSprite.material.dispose();
+            entry.labelSprite = createNameLabelSprite(
+              remotePassive
+                ? `🛡️ ${remote.displayName || 'Jugador'}`
+                : remote.displayName || 'Jugador',
+              remotePassive ? '#22c55e' : '#38bdf8',
+            );
+            entry.labelSprite.position.set(0, 2.55, 0);
+            entry.hudGroup.add(entry.labelSprite);
+          }
           if (typeof remote.hp === 'number') {
             entry.hp = remote.hp;
             updateRemoteHpBar(entry);
+          }
+        }
+
+        // Remote floating emote badge
+        const emoteObj = activeEmotesPropRef.current?.current.get(id);
+        const nextEmote =
+          emoteObj && emoteObj.expiresAt > Date.now() ? emoteObj.emote : '';
+        if (nextEmote !== (entry.activeEmoteText || '')) {
+          entry.activeEmoteText = nextEmote;
+          if (entry.emoteSprite) {
+            entry.hudGroup.remove(entry.emoteSprite);
+            entry.emoteSprite.material.map?.dispose();
+            entry.emoteSprite.material.dispose();
+            entry.emoteSprite = undefined;
+          }
+          if (nextEmote) {
+            const spr = createEmoteBadgeSprite(nextEmote);
+            entry.emoteSprite = spr;
+            entry.hudGroup.add(spr);
           }
         }
 
@@ -3807,14 +4706,28 @@ export default function District3D({
       if (now - lastCountSync > 1000) {
         lastCountSync = now;
         setRemoteCount(remoteAvatars.size);
+        voiceManagerRef.current?.syncPeers(Array.from(remoteAvatars.keys()));
       }
 
       if (now - lastRadarDraw > 65) {
         lastRadarDraw = now;
         drawRadar(
-          localRig.group.position.x,
-          localRig.group.position.z,
-          localRig.group.rotation.y,
+          activePlayerPos.x,
+          activePlayerPos.z,
+          inVehicleRef.current ? carHeading : localRig.group.rotation.y,
+          activeMissionGps,
+        );
+        const peerCoords = new Map<string, { x: number; z: number }>();
+        for (const [pid, entry] of remoteAvatars.entries()) {
+          const p =
+            entry.isDriving && entry.vehicleRig
+              ? entry.vehicleRig.group.position
+              : entry.rig.group.position;
+          peerCoords.set(pid, { x: p.x, z: p.z });
+        }
+        voiceManagerRef.current?.updateDistances(
+          { x: activePlayerPos.x, z: activePlayerPos.z },
+          peerCoords,
         );
       }
 
@@ -3879,6 +4792,9 @@ export default function District3D({
         inVehicle: inVehicleRef.current,
       };
       applyQualityFnRef.current = null;
+      applyTimeModeFnRef.current = null;
+      applyCarTuningFnRef.current = null;
+      hideoutRestFnRef.current = null;
       rebuildLocalRigsFnRef.current = null;
       triggerMeleeFnRef.current = null;
       unsubscribeRemoteShots?.();
@@ -4149,29 +5065,115 @@ export default function District3D({
             </button>
           ))}
         </div>
+
+        {/* Safe Zone & Passive Status Badges */}
+        {(inSafeZone || isPassive) && (
+          <div className="flex flex-wrap gap-1">
+            {inSafeZone && (
+              <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/50 bg-emerald-950/75 px-2 py-0.5 text-[10px] font-bold text-emerald-300 backdrop-blur-md">
+                🛡️ Zona Segura (Anti-RDM)
+              </span>
+            )}
+            {isPassive && (
+              <span className="inline-flex items-center gap-1 rounded-lg border border-sky-500/50 bg-sky-950/75 px-2 py-0.5 text-[10px] font-bold text-sky-200 backdrop-blur-md">
+                🕊️ Pasivo Activo
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* 60-Second Action Onboarding Tracker */}
+        {!onboarding.dismissed && (
+          <div className="hidden sm:block rounded-xl border border-amber-500/35 bg-zinc-950/85 px-2.5 py-2 text-[10.5px] backdrop-blur-md space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-amber-300 uppercase tracking-wider text-[10px]">
+                Primeros 60s en Calle
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    localStorage.setItem('vidaloca_3d_onboarding_done', '1');
+                  }
+                  setOnboarding((prev) => ({ ...prev, dismissed: true }));
+                }}
+                className="text-zinc-500 hover:text-zinc-200 text-[10px]"
+              >
+                ✕
+              </button>
+            </div>
+            <div
+              className={
+                onboarding.vehicle
+                  ? 'text-emerald-300 line-through'
+                  : 'text-zinc-300'
+              }
+            >
+              {onboarding.vehicle ? '✅' : '⬜'} 1. Sube al coche [F]
+            </div>
+            <div
+              className={
+                onboarding.drift
+                  ? 'text-emerald-300 line-through'
+                  : 'text-zinc-300'
+              }
+            >
+              {onboarding.drift ? '✅' : '⬜'} 2. Haz drift [Espacio]
+            </div>
+            <div
+              className={
+                onboarding.poi
+                  ? 'text-emerald-300 line-through'
+                  : 'text-zinc-300'
+              }
+            >
+              {onboarding.poi ? '✅' : '⬜'} 3. Entra a un POI [E]
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Top-Right HUD: Live Radar Minimap & Weather Toggle */}
+      {/* Top-Right HUD: Live 136x136 Radar Minimap, Day/Night, Camera & Quality */}
       <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-10 flex flex-col items-end gap-1.5 sm:gap-2">
         <canvas
           ref={radarCanvasRef}
-          width={128}
-          height={128}
-          className="w-20 h-20 sm:w-28 sm:h-28 md:w-32 md:h-32 rounded-full shadow-lg shadow-black/60"
+          width={136}
+          height={136}
+          className="w-24 h-24 sm:w-32 sm:h-32 md:w-[136px] md:h-[136px] rounded-full shadow-lg shadow-black/60"
         />
-        <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 sm:gap-1.5">
+        <div className="flex flex-wrap justify-end items-center gap-1 max-w-[230px] sm:max-w-[320px]">
+          <button
+            type="button"
+            onClick={cycleTimeMode}
+            title="Ciclo Día / Atardecer / Noche"
+            className="text-[10px] sm:text-[11px] px-2 py-1 rounded-lg border bg-zinc-950/85 border-zinc-700 text-zinc-200 hover:border-amber-500/60 backdrop-blur-md whitespace-nowrap"
+          >
+            {TIME_MODE_LABELS[timeMode]}
+          </button>
+          <button
+            type="button"
+            onClick={toggleCameraMode}
+            title="Cambiar cámara [C]: 3ª Persona / 1ª Persona"
+            className={`text-[10px] sm:text-[11px] px-2 py-1 rounded-lg border backdrop-blur-md whitespace-nowrap ${
+              cameraMode === '1p'
+                ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                : 'bg-zinc-950/85 border-zinc-700 text-zinc-200 hover:border-amber-500/60'
+            }`}
+          >
+            📷 {cameraMode === '1p' ? '1ªP [C]' : '3ªP [C]'}
+          </button>
           <button
             type="button"
             onClick={cycleQualityTier}
             title="Cambiar calidad gráfica 3D (Alto / Medio / Bajo)"
-            className="text-[10px] sm:text-[11px] px-2 py-1 sm:px-2.5 rounded-lg border bg-zinc-950/85 border-zinc-700 text-zinc-300 hover:border-amber-500/60 backdrop-blur-md whitespace-nowrap"
+            className="text-[10px] sm:text-[11px] px-2 py-1 rounded-lg border bg-zinc-950/85 border-zinc-700 text-zinc-300 hover:border-amber-500/60 backdrop-blur-md whitespace-nowrap"
           >
             🎨 {QUALITY_LABELS[qualityTier]}
           </button>
           <button
             type="button"
             onClick={() => setRainEnabled((v) => !v)}
-            className={`text-[10px] sm:text-[11px] px-2 py-1 sm:px-2.5 rounded-lg border backdrop-blur-md transition whitespace-nowrap ${
+            className={`text-[10px] sm:text-[11px] px-2 py-1 rounded-lg border backdrop-blur-md transition whitespace-nowrap ${
               rainEnabled
                 ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
                 : 'bg-zinc-950/85 border-zinc-700 text-zinc-300 hover:border-zinc-500'
@@ -4183,7 +5185,7 @@ export default function District3D({
             <button
               type="button"
               onClick={onSwitchClassic}
-              className="text-[10px] sm:text-[11px] px-2 py-1 sm:px-2.5 rounded-lg bg-zinc-950/85 border border-zinc-700 text-zinc-200 hover:border-amber-500/60 backdrop-blur-md whitespace-nowrap"
+              className="text-[10px] sm:text-[11px] px-2 py-1 rounded-lg bg-zinc-950/85 border border-zinc-700 text-zinc-200 hover:border-amber-500/60 backdrop-blur-md whitespace-nowrap"
             >
               Vista Clásica
             </button>
@@ -4191,8 +5193,8 @@ export default function District3D({
         </div>
       </div>
 
-      {/* Proximity [E] Prompt */}
-      {nearbyPoi && !activePoi && (
+      {/* Proximity [E] Prompt (Mission GPS Pillar OR POI) */}
+      {(nearbyMission || nearbyPoi) && !activePoi && (
         <div className="absolute bottom-[172px] md:bottom-28 left-1/2 -translate-x-1/2 z-20">
           <button
             type="button"
@@ -4203,9 +5205,50 @@ export default function District3D({
               E
             </span>
             <span className="text-xs font-semibold">
-              Interactuar · {nearbyPoi.title}
+              {nearbyMission
+                ? `Avanzar Misión · ${nearbyMission.template?.title || 'Objetivo GPS'}`
+                : `Interactuar · ${nearbyPoi?.title}`}
             </span>
           </button>
+        </div>
+      )}
+
+      {/* Local Emote Floating Banner */}
+      {localEmoteBanner && (
+        <div className="pointer-events-none absolute top-24 left-1/2 -translate-x-1/2 z-20 rounded-full border border-amber-400/60 bg-zinc-950/90 px-3 py-1 text-xs font-bold text-amber-200 shadow-lg">
+          {localEmoteBanner}
+        </div>
+      )}
+
+      {/* Rueda de Emotes [B] */}
+      {emoteWheelOpen && (
+        <div className="absolute inset-x-0 bottom-24 z-30 flex justify-center px-3">
+          <div className="w-full max-w-sm rounded-2xl border border-amber-500/50 bg-zinc-950/95 p-3 shadow-2xl backdrop-blur-md space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-amber-300">
+                🎭 Rueda de Emotes RP [B]
+              </span>
+              <button
+                type="button"
+                onClick={() => setEmoteWheelOpen(false)}
+                className="text-zinc-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {EMOTE_OPTIONS.map((em) => (
+                <button
+                  key={em.id}
+                  type="button"
+                  onClick={() => triggerEmote(em.label)}
+                  className="rounded-xl border border-zinc-800 bg-zinc-900 px-2 py-2 text-xs font-semibold text-zinc-100 hover:border-amber-400 hover:bg-amber-500/15 transition"
+                >
+                  {em.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
@@ -4260,17 +5303,17 @@ export default function District3D({
         </div>
       </div>
 
-      {/* Speedometer & Drift Combo HUD when in Vehicle */}
+      {/* Speedometer, Drift Combo & Urban Radio HUD when in Vehicle */}
       {inVehicle && (
-        <div className="pointer-events-none absolute bottom-[114px] md:bottom-14 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5">
+        <div className="absolute bottom-[114px] md:bottom-14 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5">
           {driftCombo.points > 0 && (
-            <div className="rounded-full border border-rose-500/60 bg-rose-950/85 px-3 py-0.5 sm:px-3.5 sm:py-1 text-[10px] sm:text-[11px] font-black tracking-wider text-rose-200 shadow-lg backdrop-blur-md whitespace-nowrap">
+            <div className="pointer-events-none rounded-full border border-rose-500/60 bg-rose-950/85 px-3 py-0.5 sm:px-3.5 sm:py-1 text-[10px] sm:text-[11px] font-black tracking-wider text-rose-200 shadow-lg backdrop-blur-md whitespace-nowrap">
               🔥 DRIFT COMBO · {driftCombo.meters}m ·{' '}
               {driftCombo.points.toLocaleString('es-ES')} pts
             </div>
           )}
-          <div className="flex items-center gap-2.5 sm:gap-3 rounded-2xl border border-zinc-700/80 bg-zinc-950/85 px-3 py-1.5 sm:px-4 sm:py-2 backdrop-blur-md shadow-xl">
-            <div className="flex items-baseline gap-1">
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 rounded-2xl border border-zinc-700/80 bg-zinc-950/85 px-3 py-1.5 sm:px-4 sm:py-2 backdrop-blur-md shadow-xl">
+            <div className="pointer-events-none flex items-baseline gap-1">
               <span className="text-xl sm:text-2xl font-black tabular-nums tracking-tight text-white">
                 {speedKmh}
               </span>
@@ -4278,7 +5321,7 @@ export default function District3D({
                 km/h
               </span>
             </div>
-            <div className="h-2 w-16 sm:w-24 overflow-hidden rounded-full bg-zinc-800">
+            <div className="pointer-events-none h-2 w-14 sm:w-20 overflow-hidden rounded-full bg-zinc-800">
               <div
                 className={`h-full transition-all duration-75 ${
                   isDrifting ? 'bg-rose-500' : 'bg-amber-400'
@@ -4289,22 +5332,103 @@ export default function District3D({
               />
             </div>
             {isDrifting && (
-              <span className="animate-pulse rounded-md bg-rose-500/20 border border-rose-500/60 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-rose-300">
+              <span className="pointer-events-none animate-pulse rounded-md bg-rose-500/20 border border-rose-500/60 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-rose-300">
                 DRIFT
               </span>
             )}
+            <label className="flex items-center gap-1 text-[10px] text-zinc-300 border-l border-zinc-800 pl-2">
+              <span>📻</span>
+              <select
+                aria-label="Radio Urbana"
+                value={radioStation}
+                onChange={(e) =>
+                  urbanRadio.setStation(e.target.value as RadioStationId)
+                }
+                className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300"
+              >
+                {RADIO_STATIONS.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </div>
       )}
 
-      <div className="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 z-20 flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 max-w-[242px] sm:max-w-[330px] md:max-w-none">
+      <div className="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 z-20 flex flex-wrap items-center justify-end gap-1.5 max-w-[260px] sm:max-w-[420px] md:max-w-none">
+        {onTogglePassive && (
+          <button
+            type="button"
+            onClick={onTogglePassive}
+            title="Activar/Desactivar Modo Pasivo Anti-RDM"
+            className={`px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold border backdrop-blur-md transition ${
+              isPassive
+                ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                : 'bg-zinc-900/85 border-zinc-700 text-zinc-300 hover:border-emerald-500/50'
+            }`}
+          >
+            🛡️ {isPassive ? 'Pasivo ON' : 'Pasivo'}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setEmoteWheelOpen((v) => !v)}
+          title="Rueda de Emotes RP [B]"
+          className={`px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold border backdrop-blur-md ${
+            emoteWheelOpen
+              ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+              : 'bg-zinc-900/85 border-zinc-700 text-zinc-200 hover:border-amber-500/50'
+          }`}
+        >
+          🎭 [B]
+        </button>
+        <div className="inline-flex items-center rounded-xl border border-zinc-700 bg-zinc-900/85 backdrop-blur-md overflow-hidden">
+          <button
+            type="button"
+            style={{ touchAction: 'none' }}
+            title={
+              voiceState.error ||
+              'Mantener [V] o pulsar para hablar por proximidad'
+            }
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              handleVoicePtt(true);
+            }}
+            onPointerUp={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+              handleVoicePtt(false);
+            }}
+            onPointerCancel={() => handleVoicePtt(false)}
+            className={`px-2 py-1.5 sm:px-2.5 sm:py-2 text-[11px] sm:text-xs font-bold transition ${
+              voiceState.pttActive
+                ? 'bg-emerald-500 text-zinc-950 animate-pulse'
+                : voiceState.permission === 'denied'
+                  ? 'text-zinc-500'
+                  : 'text-sky-200 hover:bg-sky-500/20'
+            }`}
+          >
+            🎙️ Voz [V]
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleVoiceMute}
+            title={voiceState.muted ? 'Activar audio voz' : 'Silenciar voz'}
+            className="border-l border-zinc-700 px-1.5 py-1.5 sm:py-2 text-[11px] text-zinc-300 hover:text-white"
+          >
+            {voiceState.muted ? '🔇' : '🔊'}
+          </button>
+        </div>
         {!inVehicle && (
           <button
             type="button"
             onClick={handleMeleeAttack}
             className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold border bg-zinc-900/85 border-amber-500/50 text-amber-200 hover:bg-amber-500/20 backdrop-blur-md"
           >
-            [V] 👊 Pelear
+            [X] 👊 Pelear
           </button>
         )}
         <button
@@ -4405,7 +5529,7 @@ export default function District3D({
         >
           {inVehicle ? 'Turbo' : 'Correr'}
         </button>
-        {nearbyPoi && (
+        {(nearbyPoi || nearbyMission) && (
           <button
             type="button"
             onClick={handleInteract}
@@ -4422,35 +5546,35 @@ export default function District3D({
       {!isTouchDevice && (
         <div
           data-testid="desktop-shortcut-bar"
-          className="hidden md:flex absolute bottom-3 left-3 z-10 items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-950/80 border border-zinc-800 text-[10.5px] text-zinc-400 backdrop-blur-md max-w-[calc(100%-355px)] overflow-hidden whitespace-nowrap"
+          className="hidden md:flex absolute bottom-3 left-3 z-10 items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-950/80 border border-zinc-800 text-[10.5px] text-zinc-400 backdrop-blur-md max-w-[calc(100%-520px)] overflow-hidden whitespace-nowrap"
         >
-          <span>WASD/Stick: Mover</span>
-          <span>·</span>
-          <span>Rueda: Cámara</span>
+          <span>WASD: Mover</span>
           <span>·</span>
           <span>F: Auto</span>
           <span>·</span>
-          <span>Espacio: Drift</span>
+          <span>C: Cám</span>
           <span>·</span>
-          <span>Shift: Turbo</span>
+          <span>V: Voz</span>
           <span>·</span>
-          <span>Q/V: Combate</span>
+          <span>B: Emotes</span>
           <span>·</span>
-          <span>E: POI</span>
+          <span>Q/X: Combate</span>
+          <span>·</span>
+          <span>E: POI/GPS</span>
         </div>
       )}
 
-      {/* Active POI Interaction Modal */}
+      {/* Active POI 3D Interior Modal */}
       {activePoi && (
-        <div className="absolute inset-0 z-30 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl border border-zinc-700 bg-zinc-900 p-5 shadow-2xl space-y-4">
+        <div className="absolute inset-0 z-30 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-zinc-700 bg-zinc-900 p-5 shadow-2xl space-y-4 max-h-[90%] overflow-y-auto">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p
                   className="text-[10px] uppercase tracking-widest font-bold"
                   style={{ color: activePoi.color }}
                 >
-                  Punto de interés · {zoneName}
+                  Interior 3D · {zoneName}
                 </p>
                 <h3 className="text-lg font-black text-zinc-100">
                   {activePoi.title}
@@ -4467,40 +5591,278 @@ export default function District3D({
             </div>
 
             {activePoi.id === 'movidas' && (
-              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                {actions.map((a) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    disabled={busy || player.level < a.minLevel}
-                    onClick={() => {
-                      void onAction(a.id);
-                    }}
-                    className="w-full text-left rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 hover:border-amber-500/50 disabled:opacity-40"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-semibold text-zinc-100">
-                        {a.label}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-950/20 px-3 py-2 text-xs">
+                  <span>
+                    {app?.isVip ? (
+                      <strong className="text-amber-300">
+                        👑 Socio Club Nocturno VIP Activo (+bono sala)
+                      </strong>
+                    ) : (
+                      <span className="text-zinc-300">
+                        🥂 Acceso General · Hazte VIP en el Móvil para salas
+                        privadas
                       </span>
-                      <span className="text-[10px] uppercase text-zinc-400">
-                        {LIFE_LABEL[a.lifestyle] || a.lifestyle} · Riesgo{' '}
-                        {Math.round(a.risk * 100)}%
+                    )}
+                  </span>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setMovidasSubtab('actions')}
+                      className={`rounded px-2 py-0.5 text-[11px] font-bold ${
+                        movidasSubtab === 'actions'
+                          ? 'bg-amber-500 text-zinc-950'
+                          : 'bg-zinc-800 text-zinc-300'
+                      }`}
+                    >
+                      Movidas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMovidasSubtab('vip')}
+                      className={`rounded px-2 py-0.5 text-[11px] font-bold ${
+                        movidasSubtab === 'vip'
+                          ? 'bg-pink-500 text-white'
+                          : 'bg-zinc-800 text-zinc-300'
+                      }`}
+                    >
+                      🎰 Club VIP
+                    </button>
+                  </div>
+                </div>
+
+                {movidasSubtab === 'actions' ? (
+                  <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                    {actions.map((a) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        disabled={busy || player.level < a.minLevel}
+                        onClick={() => {
+                          void onAction(a.id);
+                        }}
+                        className="w-full text-left rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 hover:border-amber-500/50 disabled:opacity-40"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-semibold text-zinc-100">
+                            {a.label}
+                          </span>
+                          <span className="text-[10px] uppercase text-zinc-400">
+                            {LIFE_LABEL[a.lifestyle] || a.lifestyle} · Riesgo{' '}
+                            {Math.round(a.risk * 100)}%
+                          </span>
+                        </div>
+                        <p className="text-xs text-zinc-500 mt-1">
+                          {a.description}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-3 rounded-xl border border-pink-500/30 bg-pink-950/15 p-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-pink-300">
+                        🎰 Mesa Express Clandestina
+                      </span>
+                      <span className="text-zinc-400">
+                        Saldo:{' '}
+                        {Math.floor(player.euros).toLocaleString('es-ES')}€
                       </span>
                     </div>
-                    <p className="text-xs text-zinc-500 mt-1">
-                      {a.description}
-                    </p>
+                    <div className="flex items-center gap-1.5">
+                      {[25, 50, 200, 500].map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => setCasinoBet(amt)}
+                          className={`flex-1 rounded-lg border py-1 text-xs font-bold ${
+                            casinoBet === amt
+                              ? 'border-pink-400 bg-pink-500/25 text-pink-200'
+                              : 'border-zinc-700 bg-zinc-950 text-zinc-300'
+                          }`}
+                        >
+                          {amt}€
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={casinoBusy}
+                        onClick={() => void handleQuickCasino('ROULETTE_RED')}
+                        className="rounded-lg bg-red-600/80 py-2 text-xs font-bold text-white hover:bg-red-500 disabled:opacity-50"
+                      >
+                        🔴 Ruleta Rojo
+                      </button>
+                      <button
+                        type="button"
+                        disabled={casinoBusy}
+                        onClick={() => void handleQuickCasino('ROULETTE_BLACK')}
+                        className="rounded-lg bg-zinc-800 border border-zinc-600 py-2 text-xs font-bold text-white hover:bg-zinc-700 disabled:opacity-50"
+                      >
+                        ⚫ Ruleta Negro
+                      </button>
+                    </div>
+                    {casinoFeed && (
+                      <div className="rounded-lg bg-zinc-950/90 border border-zinc-800 px-3 py-2 text-xs text-amber-200">
+                        {casinoFeed}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activePoi.id === 'casino' && (
+              <div className="space-y-3">
+                <div className="rounded-xl border border-pink-500/35 bg-pink-950/20 p-3 flex items-center justify-between text-xs">
+                  <span className="font-bold text-pink-200">
+                    {app?.isVip
+                      ? '👑 Mesa VIP Desbloqueada (+Límite Alto)'
+                      : '🍸 Lounge Nocturno & Ruleta +18'}
+                  </span>
+                  <span className="font-bold text-amber-300">
+                    {Math.floor(player.euros).toLocaleString('es-ES')}€
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {[25, 50, 200, 500].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setCasinoBet(amt)}
+                      className={`flex-1 rounded-lg border py-1.5 text-xs font-bold ${
+                        casinoBet === amt
+                          ? 'border-pink-400 bg-pink-500/25 text-pink-200'
+                          : 'border-zinc-700 bg-zinc-950 text-zinc-300'
+                      }`}
+                    >
+                      {amt}€
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={casinoBusy}
+                    onClick={() => void handleQuickCasino('ROULETTE_RED')}
+                    className="rounded-xl bg-red-600/85 py-2 text-xs font-bold text-white hover:bg-red-500 disabled:opacity-50"
+                  >
+                    🔴 Ruleta Rojo ({casinoBet}€)
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    disabled={casinoBusy}
+                    onClick={() => void handleQuickCasino('ROULETTE_BLACK')}
+                    className="rounded-xl bg-zinc-800 border border-zinc-600 py-2 text-xs font-bold text-white hover:bg-zinc-700 disabled:opacity-50"
+                  >
+                    ⚫ Ruleta Negro ({casinoBet}€)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={casinoBusy}
+                    onClick={() => void handleQuickCasino('DICE_HIGH')}
+                    className="rounded-xl bg-amber-500/20 border border-amber-400/50 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/30 disabled:opacity-50"
+                  >
+                    🎲 Dados Alto (8-12)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={casinoBusy}
+                    onClick={() => void handleQuickCasino('DICE_LOW')}
+                    className="rounded-xl bg-sky-500/20 border border-sky-400/50 py-2 text-xs font-bold text-sky-200 hover:bg-sky-500/30 disabled:opacity-50"
+                  >
+                    🎲 Dados Bajo (2-6)
+                  </button>
+                </div>
+                {casinoFeed && (
+                  <div className="rounded-xl bg-zinc-950 border border-amber-500/30 px-3 py-2 text-xs font-semibold text-amber-200">
+                    {casinoFeed}
+                  </div>
+                )}
               </div>
             )}
 
             {activePoi.id === 'garaje' && (
               <div className="space-y-3">
                 <p className="text-xs text-zinc-300">
-                  Revisa tus coches, cambia tu vehículo principal o repáralo
-                  antes de salir a rodar por el distrito.
+                  Personaliza tu vehículo en vivo dentro de la escena 3D:
+                  pintura, neón inferior y brillo de llantas.
                 </p>
+
+                <div>
+                  <p className="text-[11px] font-bold text-zinc-400 mb-1.5">
+                    🎨 Pintura de Carrocería
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {CAR_PAINT_SWATCHES.map((sw) => (
+                      <button
+                        key={sw.hex}
+                        type="button"
+                        onClick={() => setCustomCarPaint(sw.hex)}
+                        title={sw.label}
+                        className={`h-7 w-7 rounded-full border-2 transition ${
+                          customCarPaint === sw.hex
+                            ? 'border-white scale-110'
+                            : 'border-zinc-700'
+                        }`}
+                        style={{ backgroundColor: sw.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-[11px] font-bold text-zinc-400 mb-1.5">
+                    ✨ Neón Underglow
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {NEON_SWATCHES.map((sw) => (
+                      <button
+                        key={sw.hex}
+                        type="button"
+                        onClick={() => setCustomUnderglow(sw.hex)}
+                        className={`rounded-lg border px-2 py-1 text-[11px] font-semibold ${
+                          customUnderglow === sw.hex
+                            ? 'border-white bg-zinc-800 text-white'
+                            : 'border-zinc-700 bg-zinc-950 text-zinc-300'
+                        }`}
+                      >
+                        <span
+                          className="inline-block h-2.5 w-2.5 rounded-full mr-1 align-middle"
+                          style={{ backgroundColor: sw.hex }}
+                        />
+                        {sw.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-[11px] font-bold text-zinc-400 mb-1.5">
+                    🛞 Brillo de Llantas
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {RIM_GLOW_SWATCHES.map((sw) => (
+                      <button
+                        key={sw.label}
+                        type="button"
+                        onClick={() => {
+                          setCustomRimHex(sw.hex);
+                          setCustomRimEmissive(sw.emissive);
+                        }}
+                        className={`rounded-lg border px-2 py-1 text-[11px] font-semibold ${
+                          customRimHex === sw.hex
+                            ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                            : 'border-zinc-700 bg-zinc-950 text-zinc-300'
+                        }`}
+                      >
+                        {sw.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 {onNavigateTab && (
                   <button
                     type="button"
@@ -4510,7 +5872,7 @@ export default function District3D({
                     }}
                     className="w-full py-2.5 rounded-xl bg-sky-500 text-zinc-950 font-bold text-xs hover:bg-sky-400"
                   >
-                    Abrir Garaje y Vehículos
+                    Abrir Catálogo de Vehículos y Reparación
                   </button>
                 )}
               </div>
@@ -4518,10 +5880,34 @@ export default function District3D({
 
             {activePoi.id === 'piso_franco' && (
               <div className="space-y-3">
-                <p className="text-xs text-zinc-300">
-                  Cambia tu estilo de vida en la calle o gestiona tus
-                  propiedades e ingresos pasivos.
-                </p>
+                <div className="rounded-xl border border-purple-500/35 bg-purple-950/20 p-3 space-y-1 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-purple-200">
+                      🛋️ Refugio Seguro · Estado
+                    </span>
+                    <span
+                      className={`font-bold ${
+                        player.heat >= 50 ? 'text-rose-400' : 'text-emerald-300'
+                      }`}
+                    >
+                      Calor: {player.heat}/100
+                    </span>
+                  </div>
+                  <p className="text-zinc-400">
+                    {player.heat >= 50
+                      ? 'Alerta activa: permanece en Zona Segura o pasa a perfil Legal para enfriar el radar.'
+                      : 'Radar bajo control. Puedes descansar para recuperar salud y blindaje.'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => hideoutRestFnRef.current?.()}
+                  className="w-full py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold text-xs hover:bg-emerald-500/30"
+                >
+                  🛌 Descansar en Piso Franco (100% HP & Blindaje)
+                </button>
+
                 <div className="flex gap-2">
                   {(['LEGAL', 'GREY', 'STREET'] as const).map((l) => (
                     <button
@@ -4550,7 +5936,7 @@ export default function District3D({
                     }}
                     className="w-full py-2.5 rounded-xl bg-purple-500 text-white font-bold text-xs hover:bg-purple-400"
                   >
-                    Gestionar Propiedades
+                    Abrir Alijo y Propiedades
                   </button>
                 )}
               </div>

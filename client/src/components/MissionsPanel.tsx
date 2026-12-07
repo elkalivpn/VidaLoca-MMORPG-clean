@@ -394,27 +394,52 @@ export default function MissionsPanel({
                           : ''}
                       </span>
 
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap gap-1.5">
                         {m.status === 'IN_PROGRESS' && (
                           <>
-                            <button
-                              type="button"
-                              disabled={
-                                busy === `adv-${m.id}` || remainingSec > 0
-                              }
-                              onClick={() =>
-                                void runAction(
-                                  `adv-${m.id}`,
-                                  () => api.advanceMission(m.id),
-                                  'Fase táctica completada',
-                                )
-                              }
-                              className="rounded-md bg-amber-500 px-2.5 py-1 text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              {remainingSec > 0
-                                ? `Espera ${remainingSec}s`
-                                : 'Ejecutar fase'}
-                            </button>
+                            {(
+                              [
+                                {
+                                  approach: 'STEALTH',
+                                  label: '🥷 Sigilo',
+                                  cls: 'bg-sky-500/20 border-sky-400/50 text-sky-200 hover:bg-sky-500/30',
+                                  msg: 'Fase completada en sigilo',
+                                },
+                                {
+                                  approach: 'ESCAPE',
+                                  label: '🏎️ Fuga',
+                                  cls: 'bg-amber-500/20 border-amber-400/50 text-amber-200 hover:bg-amber-500/30',
+                                  msg: 'Fase completada en fuga táctica',
+                                },
+                                {
+                                  approach: 'ASSAULT',
+                                  label: '💥 Asalto',
+                                  cls: 'bg-rose-500/20 border-rose-400/50 text-rose-200 hover:bg-rose-500/30',
+                                  msg: 'Fase completada por asalto directo',
+                                },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.approach}
+                                type="button"
+                                disabled={
+                                  busy === `adv-${m.id}` || remainingSec > 0
+                                }
+                                onClick={() =>
+                                  void runAction(
+                                    `adv-${m.id}`,
+                                    () =>
+                                      api.advanceMission(m.id, opt.approach),
+                                    opt.msg,
+                                  )
+                                }
+                                className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${opt.cls}`}
+                              >
+                                {remainingSec > 0
+                                  ? `${opt.label} (${remainingSec}s)`
+                                  : opt.label}
+                              </button>
+                            ))}
                             {isCoop && !isOwner ? (
                               <button
                                 type="button"

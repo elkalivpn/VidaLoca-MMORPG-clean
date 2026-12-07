@@ -12,6 +12,8 @@ import { PaymentsService } from './payments.service';
 import { PayPalApiClient } from './paypal-api.client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SecurityAuditService } from '../security/security-audit.service';
+import { VaultCryptoService } from '../security/vault-crypto.service';
+import { AntiCheatService } from '../security/anti-cheat.service';
 
 describe('PaymentsService', () => {
   let service: PaymentsService;
@@ -528,6 +530,188 @@ describe('PaymentsService', () => {
     expect(auditService.logEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         eventType: 'PAYMENT_ORDER_REFUNDED',
+        severity: 'HIGH',
+      }),
+    );
+  });
+
+  it('masks payerEmail, encrypts rawMetadata with VaultCryptoService, and records PAYMENT_ABUSE violations', async () => {
+    const configWithMasterKey = {
+      get: jest.fn((key: string) => {
+        if (key === 'VAULT_MASTER_KEY') {
+          return 'super-secret-master-key-32-chars-minimum-length!';
+        }
+        return configValues[key];
+      }),
+    } as unknown as ConfigService;
+    const vaultCrypto = new VaultCryptoService(configWithMasterKey);
+    const antiCheatMock = {
+      recordViolation: jest
+        .fn()
+        .mockResolvedValue({ strikesInWindow: 1, shouldDisconnect: false }),
+    };
+
+    const hardenedService = new PaymentsService(
+      prisma as any,
+      configWithMasterKey,
+      paypalClient as any,
+      auditService as any,
+      vaultCrypto,
+      antiCheatMock as unknown as AntiCheatService,
+    );
+
+    // 1. Create order encrypts rawMetadata
+    prisma.player.findUnique.mockResolvedValueOnce({
+      id: 'p-1',
+      displayName: 'ElMadrid',
+    });
+    paypalClient.createOrder.mockResolvedValueOnce({
+      id: 'PP-ENC-1',
+      status: 'PAYER_ACTION_REQUIRED',
+      approvalUrl: 'https://www.sandbox.paypal.com/checkoutnow?token=PP-ENC-1',
+      raw: { id: 'PP-ENC-1', status: 'PAYER_ACTION_REQUIRED' },
+    });
+    prisma.paymentOrder.create.mockResolvedValueOnce({
+      id: 'local-enc-1',
+      externalOrderId: 'PP-ENC-1',
+    });
+
+    await hardenedService.createPayPalOrder('u-1', { productId: 'vc_150' });
+    const createCallArg = prisma.paymentOrder.create.mock.calls[0][0];
+    expect(createCallArg.data.rawMetadata).toEqual({
+      encryptedEnvelope: expect.objectContaining({
+        algorithm: 'AES-256-GCM',
+        keyVersion: 1,
+      }),
+    });
+
+    // 2. Capture order masks payerEmail and encrypts full PII inside encryptedEnvelope
+    prisma.paymentOrder.findUnique.mockResolvedValueOnce({
+      id: 'local-enc-1',
+      playerId: 'p-1',
+      provider: PaymentProvider.PAYPAL,
+      environment: 'SANDBOX',
+      externalOrderId: 'PP-ENC-1',
+      productId: 'vc_150',
+      productCategory: 'VIDACOINS',
+      productName: 'Pack 150 VidaCoins',
+      amountEur: 2.99,
+      currencyCode: 'EUR',
+      vidaCoinsGranted: 150,
+      vipDaysGranted: 0,
+      status: PaymentOrderStatus.CREATED,
+      player: {
+        id: 'p-1',
+        userId: 'u-1',
+        vidaCoins: 0,
+        isVip: false,
+        vipExpiresAt: null,
+      },
+    });
+    paypalClient.captureOrder.mockResolvedValueOnce({
+      id: 'PP-ENC-1',
+      status: 'COMPLETED',
+      payer: { email_address: 'john.doe@example.com' },
+      purchase_units: [
+        {
+          payments: {
+            captures: [
+              {
+                id: 'CAP-ENC-1',
+                status: 'COMPLETED',
+                amount: { currency_code: 'EUR', value: '2.99' },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    prisma.paymentOrder.updateMany.mockResolvedValueOnce({ count: 1 });
+    prisma.player.update.mockResolvedValueOnce({
+      vidaCoins: 150,
+      isVip: false,
+      vipExpiresAt: null,
+    });
+
+    await hardenedService.capturePayPalOrder('u-1', 'PP-ENC-1');
+    const updateCallArg = prisma.paymentOrder.updateMany.mock.calls[0][0];
+    expect(updateCallArg.data.payerEmail).toBe('j***@example.com');
+    expect(updateCallArg.data.payerEmail).not.toContain('john.doe');
+    const storedMetadata = updateCallArg.data.rawMetadata;
+    expect(storedMetadata.encryptedEnvelope).toBeDefined();
+    expect(JSON.stringify(storedMetadata)).not.toContain(
+      'john.doe@example.com',
+    );
+    const decrypted = vaultCrypto.decryptJson(storedMetadata.encryptedEnvelope);
+    expect(decrypted.payerEmail).toBe('john.doe@example.com');
+
+    // 3. Unauthorized capture records PAYMENT_ABUSE
+    prisma.paymentOrder.findUnique.mockResolvedValueOnce({
+      id: 'local-other',
+      playerId: 'p-other',
+      externalOrderId: 'PP-OTHER',
+      status: PaymentOrderStatus.CREATED,
+      player: { id: 'p-other', userId: 'u-other' },
+    });
+    await expect(
+      hardenedService.capturePayPalOrder('u-attacker', 'PP-OTHER'),
+    ).rejects.toThrow(ForbiddenException);
+    expect(antiCheatMock.recordViolation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'u-attacker',
+        rule: 'PAYMENT_ABUSE',
+        severity: 'HIGH',
+      }),
+    );
+
+    // 4. Amount mismatch records PAYMENT_ABUSE
+    prisma.paymentOrder.findUnique.mockResolvedValueOnce({
+      id: 'local-mismatch',
+      playerId: 'p-1',
+      provider: PaymentProvider.PAYPAL,
+      environment: 'SANDBOX',
+      externalOrderId: 'PP-MISMATCH',
+      productId: 'vc_400',
+      productCategory: 'VIDACOINS',
+      productName: 'Pack 400 VidaCoins',
+      amountEur: 6.99,
+      currencyCode: 'EUR',
+      vidaCoinsGranted: 400,
+      vipDaysGranted: 0,
+      status: PaymentOrderStatus.CREATED,
+      player: {
+        id: 'p-1',
+        userId: 'u-1',
+        vidaCoins: 0,
+        isVip: false,
+        vipExpiresAt: null,
+      },
+    });
+    paypalClient.captureOrder.mockResolvedValueOnce({
+      id: 'PP-MISMATCH',
+      status: 'COMPLETED',
+      purchase_units: [
+        {
+          payments: {
+            captures: [
+              {
+                id: 'CAP-MISMATCH',
+                status: 'COMPLETED',
+                amount: { currency_code: 'USD', value: '0.01' },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    await expect(
+      hardenedService.capturePayPalOrder('u-1', 'PP-MISMATCH'),
+    ).rejects.toThrow(BadRequestException);
+    expect(antiCheatMock.recordViolation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'u-1',
+        playerId: 'p-1',
+        rule: 'PAYMENT_ABUSE',
         severity: 'HIGH',
       }),
     );

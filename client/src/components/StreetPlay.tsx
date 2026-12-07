@@ -11,13 +11,18 @@ import { api } from '@/lib/api';
 import { CITIES } from '@/data/cities';
 import { useAuthStore } from '@/store/auth';
 import { resolvePlayerAppearance3D } from '@/lib/appearance3d';
-import District3D, { type CombatHitResult } from '@/components/District3D';
+import District3D, {
+  type ActiveMission3D,
+  type CombatHitResult,
+} from '@/components/District3D';
 import type {
   CombatDamagedEvent,
   PlayerMovePayload,
   RemoteCombatShot,
   SpatialPlayer,
+  VoiceSignalEvent,
 } from '@/lib/socket';
+import type { ActiveEmoteEntry } from '@/hooks/useRealtime';
 
 type Action = {
   id: string;
@@ -74,6 +79,14 @@ export interface StreetPlayProps {
   connected?: boolean;
   localPlayerId?: string | null;
   onNavigateTab?: (tab: 'vehiculos' | 'propiedades' | 'misiones') => void;
+  isPassive?: boolean;
+  onTogglePassive?: () => void;
+  activeEmotesRef?: MutableRefObject<Map<string, ActiveEmoteEntry>>;
+  onSendEmote?: (emote: string) => void;
+  onSendVoiceSignal?: (signal: VoiceSignalEvent) => void;
+  onSubscribeVoiceSignal?: (
+    cb: (signal: VoiceSignalEvent) => void,
+  ) => () => void;
 }
 
 export default function StreetPlay({
@@ -86,6 +99,12 @@ export default function StreetPlay({
   connected = false,
   localPlayerId,
   onNavigateTab,
+  isPassive,
+  onTogglePassive,
+  activeEmotesRef,
+  onSendEmote,
+  onSendVoiceSignal,
+  onSubscribeVoiceSignal,
 }: StreetPlayProps) {
   const refreshPlayer = useAuthStore((s) => s.refreshPlayer);
   const authPlayer = useAuthStore((s) => s.player);
@@ -147,6 +166,27 @@ export default function StreetPlay({
       setBusy(false);
     }
   };
+
+  const handleAdvanceMission = useCallback(
+    async (missionId: string, approach?: string) => {
+      try {
+        await api.advanceMission(missionId, approach);
+        setLog((prev) =>
+          ['🎯 Objetivo GPS de misión completado en la calle.', ...prev].slice(
+            0,
+            12,
+          ),
+        );
+        await Promise.all([load(), refreshPlayer()]);
+        onChanged?.();
+      } catch (e: unknown) {
+        const msg =
+          e instanceof Error ? e.message : 'No se pudo avanzar la misión';
+        setLog((prev) => [msg, ...prev].slice(0, 12));
+      }
+    },
+    [load, onChanged, refreshPlayer],
+  );
 
   const handleCombatHit = useCallback(
     async (
@@ -285,6 +325,14 @@ export default function StreetPlay({
             onCombatHit={handleCombatHit}
             onSwitchClassic={() => setViewMode('classic')}
             onNavigateTab={onNavigateTab}
+            activeMissions={activeMissions as ActiveMission3D[]}
+            onAdvanceMission={handleAdvanceMission}
+            isPassive={isPassive}
+            onTogglePassive={onTogglePassive}
+            activeEmotesRef={activeEmotesRef}
+            onSendEmote={onSendEmote}
+            onSendVoiceSignal={onSendVoiceSignal}
+            onSubscribeVoiceSignal={onSubscribeVoiceSignal}
           />
           {error && <p className="text-sm text-red-400">{error}</p>}
         </>

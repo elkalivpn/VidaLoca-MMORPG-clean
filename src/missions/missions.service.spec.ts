@@ -485,4 +485,110 @@ describe('MissionsService (Story, Online Solo, Online Co-op & Optional Choice)',
       }),
     );
   });
+
+  it('supports STEALTH, ESCAPE, and ASSAULT tactical approaches in advanceMission while staying backwards-compatible when omitted', async () => {
+    const baseMission = {
+      id: 'pm-approach-1',
+      playerId: playerOne.id,
+      templateId: soloTemplate.id,
+      status: MissionStatus.IN_PROGRESS,
+      progress: 50, // requiredSteps = 2 -> next advance completes mission
+      lastStepAt: new Date(Date.now() - 20_000),
+      coOpParticipants: null,
+      template: soloTemplate,
+    };
+
+    prisma.player.findUnique.mockResolvedValue(playerOne);
+    prisma.playerMission.findUnique.mockResolvedValue(baseMission);
+    prisma.playerMission.update.mockImplementation(({ data }: any) =>
+      Promise.resolve({
+        ...baseMission,
+        ...data,
+        template: soloTemplate,
+      }),
+    );
+
+    // 1. Omitted approach: 100% backwards-compatible
+    const plain = await service.advanceMission('user-1', 'pm-approach-1');
+    expect(plain).not.toHaveProperty('approach');
+    expect(plain.stepInfo.completed).toBe(true);
+
+    // 2. STEALTH: +15% XP & lower heat narrative
+    const stealth = await service.advanceMission(
+      'user-1',
+      'pm-approach-1',
+      'STEALTH',
+    );
+    expect(stealth).toEqual(
+      expect.objectContaining({
+        approach: 'STEALTH',
+        approachModifier: expect.objectContaining({
+          xpMultiplier: 1.15,
+          heatDelta: -5,
+          appliedOnCompletion: true,
+          modifiedRewards: expect.objectContaining({
+            xp: 460, // 400 * 1.15
+            euros: 1500,
+          }),
+        }),
+      }),
+    );
+    expect((stealth as any).approachModifier.narrative).toContain('Sigilo');
+
+    // 3. ESCAPE: +10% EUR
+    const escape = await service.advanceMission(
+      'user-1',
+      'pm-approach-1',
+      'ESCAPE',
+    );
+    expect(escape).toEqual(
+      expect.objectContaining({
+        approach: 'ESCAPE',
+        approachModifier: expect.objectContaining({
+          eurosMultiplier: 1.1,
+          modifiedRewards: expect.objectContaining({
+            euros: 1650, // 1500 * 1.1
+          }),
+        }),
+      }),
+    );
+
+    // 4. ASSAULT: +20% EUR, +25% rep, and applied on claimReward
+    const assault = await service.advanceMission(
+      'user-1',
+      'pm-approach-1',
+      'ASSAULT',
+    );
+    expect(assault).toEqual(
+      expect.objectContaining({
+        approach: 'ASSAULT',
+        approachModifier: expect.objectContaining({
+          eurosMultiplier: 1.2,
+          reputationMultiplier: 1.25,
+          modifiedRewards: expect.objectContaining({
+            euros: 1800, // 1500 * 1.2
+            reputation: 31, // Math.round(25 * 1.25)
+          }),
+        }),
+      }),
+    );
+
+    prisma.playerMission.findUnique.mockResolvedValue({
+      ...baseMission,
+      status: MissionStatus.COMPLETED,
+      progress: 100,
+    });
+    prisma.completedMission.findFirst.mockResolvedValue(null);
+    prisma.playerMission.updateMany.mockResolvedValue({ count: 1 });
+    prisma.player.update.mockResolvedValue({
+      ...playerOne,
+      euros: playerOne.euros + 1800,
+      xp: playerOne.xp + 400,
+      reputation: playerOne.reputation + 31,
+    });
+
+    const claimed = await service.claimReward('user-1', 'pm-approach-1');
+    expect(claimed.rewards.euros).toBe(1800);
+    expect(claimed.rewards.reputation).toBe(31);
+  });
 });

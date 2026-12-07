@@ -24,6 +24,24 @@ const VIP_CATEGORY_LABELS: Record<'ALL' | VipShopOffer['category'], string> = {
   COSMETIC: '✨ Cosméticos',
 };
 
+const VIP_CATEGORY_THUMBNAILS: Record<VipShopOffer['category'], string> = {
+  VIP: '/images/store/vip-30d.png',
+  CHARACTER: '/images/marbella-banus.jpg',
+  CLOTHING: '/images/madrid-hero.jpg',
+  WEAPON: '/images/barcelona-chase.jpg',
+  UTILITY: '/images/store/vc-400.png',
+  COSMETIC: '/images/valencia-fleet.jpg',
+};
+
+const VIP_CATEGORY_FALLBACK_BG: Record<VipShopOffer['category'], string> = {
+  VIP: 'from-fuchsia-950/90 via-zinc-900 to-zinc-950',
+  CHARACTER: 'from-sky-950/90 via-zinc-900 to-zinc-950',
+  CLOTHING: 'from-amber-950/90 via-zinc-900 to-zinc-950',
+  WEAPON: 'from-rose-950/90 via-zinc-900 to-zinc-950',
+  UTILITY: 'from-emerald-950/90 via-zinc-900 to-zinc-950',
+  COSMETIC: 'from-purple-950/90 via-zinc-900 to-zinc-950',
+};
+
 export default function MarketplacePanel({
   initialSubtab = 'p2p',
   subtabNonce = 0,
@@ -502,45 +520,65 @@ export default function MarketplacePanel({
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
             {visibleVipOffers.map((offer) => {
               const affordable = (player?.vidaCoins ?? 0) >= offer.priceVida;
+              const thumbSrc = VIP_CATEGORY_THUMBNAILS[offer.category];
               return (
                 <div
                   key={offer.id}
-                  className="flex flex-col justify-between rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3"
+                  className="group flex flex-col justify-between overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/70 transition hover:border-amber-500/40"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                        {VIP_CATEGORY_LABELS[offer.category]}
-                      </span>
-                      <span className="text-sm font-black text-amber-300">
-                        {offer.priceVida} VC
-                      </span>
+                    <div
+                      className={`relative aspect-video w-full overflow-hidden bg-gradient-to-br ${VIP_CATEGORY_FALLBACK_BG[offer.category]}`}
+                    >
+                      <img
+                        src={thumbSrc}
+                        alt={offer.name}
+                        loading="lazy"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-zinc-950/90 via-zinc-950/20 to-transparent" />
+                      <div className="absolute left-3 right-3 top-2.5 flex items-center justify-between gap-2">
+                        <span className="rounded border border-amber-500/40 bg-zinc-950/85 px-2 py-0.5 text-[10px] font-bold text-amber-300 backdrop-blur-md">
+                          {VIP_CATEGORY_LABELS[offer.category]}
+                        </span>
+                        <span className="rounded bg-amber-500 px-2 py-0.5 text-xs font-black text-zinc-950 shadow">
+                          {offer.priceVida} VC
+                        </span>
+                      </div>
                     </div>
-                    <h4 className="mt-2 text-sm font-bold text-zinc-100">
-                      {offer.name}
-                    </h4>
-                    <p className="mt-1 text-xs text-zinc-400">
-                      {offer.description}
-                    </p>
+
+                    <div className="p-4 pb-2">
+                      <h4 className="text-sm font-bold text-zinc-100">
+                        {offer.name}
+                      </h4>
+                      <p className="mt-1 text-xs text-zinc-400">
+                        {offer.description}
+                      </p>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={!affordable || busyId === offer.id}
-                    onClick={() => {
-                      void buyVip(offer.id);
-                    }}
-                    className={`w-full rounded-lg py-2 text-xs font-bold transition ${
-                      affordable
-                        ? 'bg-amber-500 text-zinc-950 hover:bg-amber-400'
-                        : 'border border-zinc-700 bg-zinc-800 text-zinc-500 cursor-not-allowed'
-                    }`}
-                  >
-                    {busyId === offer.id
-                      ? 'Procesando…'
-                      : affordable
-                        ? `Canjear por ${offer.priceVida} VC`
-                        : `Faltan ${offer.priceVida - (player?.vidaCoins ?? 0)} VC`}
-                  </button>
+                  <div className="p-4 pt-2">
+                    <button
+                      type="button"
+                      disabled={!affordable || busyId === offer.id}
+                      onClick={() => {
+                        void buyVip(offer.id);
+                      }}
+                      className={`w-full rounded-lg py-2 text-xs font-bold transition ${
+                        affordable
+                          ? 'bg-amber-500 text-zinc-950 hover:bg-amber-400'
+                          : 'border border-zinc-700 bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                      }`}
+                    >
+                      {busyId === offer.id
+                        ? 'Procesando…'
+                        : affordable
+                          ? `Canjear por ${offer.priceVida} VC`
+                          : `Faltan ${offer.priceVida - (player?.vidaCoins ?? 0)} VC`}
+                    </button>
+                  </div>
                 </div>
               );
             })}

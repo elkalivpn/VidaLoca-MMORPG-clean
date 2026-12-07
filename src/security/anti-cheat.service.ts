@@ -15,7 +15,11 @@ export type AntiCheatRule =
   | 'PROMPT_INJECT'
   | 'ECONOMY_TAMPER'
   | 'DOUBLE_CLAIM'
-  | 'MISSION_SPEEDRUN';
+  | 'MISSION_SPEEDRUN'
+  | 'RDM_ABUSE'
+  | 'CHAT_FLOOD'
+  | 'PAYMENT_ABUSE'
+  | 'VOICE_ABUSE';
 
 @Injectable()
 export class AntiCheatService {

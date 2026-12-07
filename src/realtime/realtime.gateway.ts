@@ -18,12 +18,19 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  ALLOWED_EMOTES,
+  AllowedEmote,
   ChatMessageDto,
   CombatFireDto,
   CombatPvpHitDto,
+  EncryptedDmDto,
   JoinZoneDto,
+  PassiveModeDto,
   PlayerAnim,
+  PlayerEmoteDto,
   PlayerMoveDto,
+  RegisterE2eeKeyDto,
+  VoiceSignalDto,
 } from './dto/realtime.dto';
 import { isValidZoneId, ZONES_BY_ID } from '../common/constants/zones';
 import { AntiCheatService } from '../security/anti-cheat.service';
@@ -63,6 +70,11 @@ export interface PresenceEntry {
   vehicleClass?: string;
   isDrifting?: boolean;
   lastMoveAt: number;
+  isPassive?: boolean;
+  lastPassiveToggleAt?: number;
+  level?: number;
+  e2eePublicKeyJwk?: Record<string, unknown>;
+  e2eeFingerprint?: string;
 }
 
 @WebSocketGateway({
@@ -120,6 +132,11 @@ export class RealtimeGateway
   private readonly COMBAT_FIRE_RATE_LIMIT_MS = 180;
   private readonly COMBAT_PVP_RATE_LIMIT_MS = 350;
   private readonly PVP_KO_COOLDOWN_MS = 60_000;
+  private readonly PASSIVE_TOGGLE_COOLDOWN_MS = 10_000;
+  private readonly SAFE_ZONE_RADIUS = 18;
+  private readonly NEWBIE_PROTECTION_MAX_LEVEL = 5;
+  private readonly VOICE_PROXIMITY_RANGE = 55;
+  private readonly E2EE_MAX_CIPHERTEXT_LENGTH = 4096;
   private readonly MAX_SPEED_UNITS_PER_SEC = 60;
   private readonly TICK_INTERVAL_MS = 100;
 
@@ -305,6 +322,8 @@ export class RealtimeGateway
         hp: 100,
         vehicleId: undefined,
         lastMoveAt: 0,
+        level:
+          typeof user.player.level === 'number' ? user.player.level : undefined,
       });
       this.dirtyZones.add(client.locationId);
 
@@ -651,6 +670,314 @@ export class RealtimeGateway
     return { ok: true, ...payload };
   }
 
+  // ─── Zero-Knowledge E2EE Chat Relay ──────────────────────────────────
+
+  @SubscribeMessage('chat:e2ee:register')
+  handleE2eeRegister(
+    @ConnectedSocket() client: AuthenticatedSocket,
+    @MessageBody() body: RegisterE2eeKeyDto,
+  ) {
+    if (!client.userId || !client.playerId || !client.displayName) {
+      return { ok: false, error: 'Not authenticated' };
+    }
+    const entry = this.presence.get(client.id);
+    if (!entry) {
+      return { ok: false, error: 'Presence not found' };
+    }
+
+    if (
+      !body ||
+      !this.isPlainRecord(body.publicKeyJwk) ||
+      typeof body.fingerprint !== 'string' ||
+      !body.fingerprint.trim() ||
+      body.fingerprint.length > 128
+    ) {
+      return { ok: false, error: 'Invalid E2EE key registration payload' };
+    }
+
+    const fingerprint = body.fingerprint.trim();
+    entry.e2eePublicKeyJwk = body.publicKeyJwk;
+    entry.e2eeFingerprint = fingerprint;
+
+    const zoneRoom = `zone:${entry.locationId}`;
+    const peerPayload = {
+      playerId: entry.playerId,
+      displayName: entry.displayName,
+      publicKeyJwk: entry.e2eePublicKeyJwk,
+      fingerprint,
+    };
+    client.to(zoneRoom).emit('chat:e2ee:peer-key', peerPayload);
+    this.nativeBroadcaster?.emitToRoom(
+      zoneRoom,
+      'chat:e2ee:peer-key',
+      peerPayload,
+      client.id,
+    );
+
+    return { ok: true };
+  }
+
+  @SubscribeMessage('chat:e2ee:keys')
+  handleE2eeKeys(@ConnectedSocket() client: AuthenticatedSocket) {
+    if (!client.userId || !client.playerId) {
+      return { ok: false, error: 'Not authenticated' };
+    }
+
+    const byPlayer = new Map<
+      string,
+      {
+        playerId: string;
+        displayName: string;
+        locationId: string;
+        publicKeyJwk: Record<string, unknown>;
+        fingerprint?: string;
+      }
+    >();
+    for (const p of this.presence.values()) {
+      if (!p.e2eePublicKeyJwk) continue;
+      byPlayer.set(p.playerId, {
+        playerId: p.playerId,
+        displayName: p.displayName,
+        locationId: p.locationId,
+        publicKeyJwk: p.e2eePublicKeyJwk,
+        fingerprint: p.e2eeFingerprint,
+      });
+    }
+
+    return { ok: true, keys: [...byPlayer.values()] };
+  }
+
+  @SubscribeMessage('chat:dm:encrypted')
+  handleEncryptedDm(
+    @ConnectedSocket() client: AuthenticatedSocket,
+    @MessageBody() body: EncryptedDmDto,
+  ) {
+    if (!client.userId || !client.playerId || !client.displayName) {
+      return { ok: false, error: 'Not authenticated' };
+    }
+    const entry = this.presence.get(client.id);
+    if (!entry) {
+      return { ok: false, error: 'Presence not found' };
+    }
+
+    if (
+      !body ||
+      typeof body.toPlayerId !== 'string' ||
+      !body.toPlayerId.trim() ||
+      typeof body.iv !== 'string' ||
+      !body.iv.trim() ||
+      body.iv.length > 128 ||
+      typeof body.ciphertext !== 'string' ||
+      !body.ciphertext.trim() ||
+      !this.isPlainRecord(body.senderPublicKeyJwk) ||
+      typeof body.senderFingerprint !== 'string' ||
+      !body.senderFingerprint.trim() ||
+      body.senderFingerprint.length > 128 ||
+      typeof body.algorithm !== 'string' ||
+      !body.algorithm.trim() ||
+      body.algorithm.length > 64
+    ) {
+      return { ok: false, error: 'Invalid encrypted DM payload' };
+    }
+
+    if (body.ciphertext.length > this.E2EE_MAX_CIPHERTEXT_LENGTH) {
+      return { ok: false, error: 'Ciphertext exceeds maximum length' };
+    }
+
+    if (this.isChatRateLimited(client.id)) {
+      void this.antiCheat?.recordViolation({
+        userId: client.userId,
+        playerId: client.playerId,
+        rule: 'CHAT_FLOOD',
+        severity: 'LOW',
+        evidence: { channel: 'chat:dm:encrypted' },
+      });
+      return {
+        ok: false,
+        error: 'Rate limit exceeded',
+        reason: 'rate_limited',
+      };
+    }
+
+    const targetEntries = [...this.presence.values()].filter(
+      (p) => p.playerId === body.toPlayerId,
+    );
+    if (targetEntries.length === 0) {
+      return { ok: false, error: 'Target player not found' };
+    }
+
+    const id = `${Date.now()}-${client.id.slice(0, 6)}`;
+    const timestamp = new Date().toISOString();
+    const relayPayload = {
+      id,
+      fromPlayerId: client.playerId,
+      fromDisplayName: client.displayName,
+      toPlayerId: body.toPlayerId,
+      iv: body.iv,
+      ciphertext: body.ciphertext,
+      senderPublicKeyJwk: body.senderPublicKeyJwk,
+      senderFingerprint: body.senderFingerprint,
+      algorithm: body.algorithm,
+      timestamp,
+    };
+
+    for (const targetEntry of targetEntries) {
+      this.server
+        ?.to(targetEntry.socketId)
+        .emit('chat:dm:encrypted', relayPayload);
+    }
+
+    return { ok: true, id, timestamp };
+  }
+
+  // ─── Proximity Voice Signaling & RP Emotes ───────────────────────────
+
+  @SubscribeMessage('voice:signal')
+  handleVoiceSignal(
+    @ConnectedSocket() client: AuthenticatedSocket,
+    @MessageBody() body: VoiceSignalDto,
+  ) {
+    if (!client.userId || !client.playerId || !client.displayName) {
+      return { ok: false, error: 'Not authenticated' };
+    }
+    const entry = this.presence.get(client.id);
+    if (!entry) {
+      return { ok: false, error: 'Presence not found' };
+    }
+
+    if (
+      !body ||
+      typeof body.toPlayerId !== 'string' ||
+      !body.toPlayerId.trim() ||
+      (body.signalType !== 'offer' &&
+        body.signalType !== 'answer' &&
+        body.signalType !== 'ice') ||
+      !this.isPlainRecord(body.payload)
+    ) {
+      return { ok: false, error: 'Invalid voice signal payload' };
+    }
+
+    if (body.toPlayerId === client.playerId) {
+      return { ok: false, error: 'Cannot signal yourself' };
+    }
+
+    const targetEntry = [...this.presence.values()].find(
+      (p) => p.playerId === body.toPlayerId,
+    );
+    if (!targetEntry) {
+      return { ok: false, error: 'Target player not found' };
+    }
+
+    if (targetEntry.locationId !== entry.locationId) {
+      return { ok: false, error: 'Target player is in a different zone' };
+    }
+
+    const dy =
+      Number.isFinite(entry.y) && Number.isFinite(targetEntry.y)
+        ? targetEntry.y - entry.y
+        : 0;
+    const distance = Math.hypot(
+      targetEntry.x - entry.x,
+      dy,
+      targetEntry.z - entry.z,
+    );
+    if (!Number.isFinite(distance) || distance > this.VOICE_PROXIMITY_RANGE) {
+      return { ok: false, reason: 'out_of_range' };
+    }
+
+    this.server?.to(targetEntry.socketId).emit('voice:signal', {
+      fromPlayerId: entry.playerId,
+      fromDisplayName: entry.displayName,
+      signalType: body.signalType,
+      payload: body.payload,
+    });
+
+    return { ok: true };
+  }
+
+  @SubscribeMessage('player:emote')
+  handlePlayerEmote(
+    @ConnectedSocket() client: AuthenticatedSocket,
+    @MessageBody() body: PlayerEmoteDto,
+  ) {
+    if (!client.userId || !client.playerId || !client.displayName) {
+      return { ok: false, error: 'Not authenticated' };
+    }
+    const entry = this.presence.get(client.id);
+    if (!entry) {
+      return { ok: false, error: 'Presence not found' };
+    }
+
+    if (
+      !body ||
+      typeof body.emote !== 'string' ||
+      !(ALLOWED_EMOTES as readonly string[]).includes(body.emote)
+    ) {
+      return { ok: false, error: 'Invalid emote' };
+    }
+
+    const emote: AllowedEmote = body.emote;
+    const locationId = entry.locationId || client.locationId || 'madrid_centro';
+    const timestamp = new Date().toISOString();
+    const payload = {
+      playerId: entry.playerId,
+      displayName: entry.displayName,
+      emote,
+      timestamp,
+    };
+
+    this.broadcastRoom(`zone:${locationId}`, 'player:emote', payload);
+    return { ok: true, ...payload };
+  }
+
+  @SubscribeMessage('player:passive')
+  handlePlayerPassive(
+    @ConnectedSocket() client: AuthenticatedSocket,
+    @MessageBody() body: PassiveModeDto,
+  ) {
+    if (!client.userId || !client.playerId) {
+      return { ok: false, error: 'Not authenticated' };
+    }
+    const entry = this.presence.get(client.id);
+    if (!entry) {
+      return { ok: false, error: 'Presence not found' };
+    }
+    if (!body || typeof body.isPassive !== 'boolean') {
+      return { ok: false, error: 'Invalid passive mode payload' };
+    }
+
+    const now = Date.now();
+    if (
+      entry.lastPassiveToggleAt &&
+      now - entry.lastPassiveToggleAt < this.PASSIVE_TOGGLE_COOLDOWN_MS
+    ) {
+      const retryAfterSec = Math.ceil(
+        (this.PASSIVE_TOGGLE_COOLDOWN_MS - (now - entry.lastPassiveToggleAt)) /
+          1000,
+      );
+      return {
+        ok: false,
+        reason: 'cooldown',
+        retryAfterSec,
+      };
+    }
+
+    entry.isPassive = body.isPassive;
+    entry.lastPassiveToggleAt = now;
+    this.dirtyZones.add(entry.locationId);
+
+    this.broadcastRoom(`zone:${entry.locationId}`, 'player:passive-updated', {
+      playerId: entry.playerId,
+      isPassive: entry.isPassive,
+    });
+
+    return { ok: true, isPassive: entry.isPassive };
+  }
+
+  private isPlainRecord(value: unknown): value is Record<string, unknown> {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+  }
+
   private isChatRateLimited(socketId: string, now = Date.now()): boolean {
     const last = this.lastChatAt.get(socketId) ?? 0;
     if (last > 0 && now - last < this.CHAT_RATE_LIMIT_MS) {
@@ -861,6 +1188,29 @@ export class RealtimeGateway
       return { ok: false, error: 'Target player is in a different zone' };
     }
 
+    if (entry.isPassive === true || targetEntry.isPassive === true) {
+      return { ok: false, reason: 'passive_mode' };
+    }
+
+    const attackerInSafeZone =
+      Number.isFinite(entry.x) &&
+      Number.isFinite(entry.z) &&
+      Math.hypot(entry.x, entry.z) <= this.SAFE_ZONE_RADIUS;
+    const targetInSafeZone =
+      Number.isFinite(targetEntry.x) &&
+      Number.isFinite(targetEntry.z) &&
+      Math.hypot(targetEntry.x, targetEntry.z) <= this.SAFE_ZONE_RADIUS;
+    if (attackerInSafeZone || targetInSafeZone) {
+      return { ok: false, reason: 'safe_zone' };
+    }
+
+    if (
+      typeof targetEntry.level === 'number' &&
+      targetEntry.level <= this.NEWBIE_PROTECTION_MAX_LEVEL
+    ) {
+      return { ok: false, reason: 'newbie_protection' };
+    }
+
     const hasAttackerCoords =
       Number.isFinite(entry.x) && Number.isFinite(entry.z);
     const hasTargetCoords =
@@ -960,6 +1310,54 @@ export class RealtimeGateway
     );
 
     if (knockout) {
+      if (this.prisma?.player?.findUnique) {
+        try {
+          const victimRecord = await this.prisma.player.findUnique({
+            where: { id: targetEntry.playerId },
+            select: { wantedLevel: true, heat: true },
+          });
+          if (
+            victimRecord &&
+            typeof victimRecord.wantedLevel === 'number' &&
+            typeof victimRecord.heat === 'number' &&
+            victimRecord.wantedLevel === 0 &&
+            victimRecord.heat < 20
+          ) {
+            void this.antiCheat?.recordViolation({
+              userId: entry.userId,
+              playerId: entry.playerId,
+              rule: 'RDM_ABUSE',
+              severity: 'MEDIUM',
+              evidence: {
+                targetPlayerId: targetEntry.playerId,
+                targetWantedLevel: victimRecord.wantedLevel,
+                targetHeat: victimRecord.heat,
+                locationId: entry.locationId,
+              },
+            });
+            this.emitPursuitEvent(
+              entry.locationId,
+              {
+                type: 'rdm_bounty',
+                title: 'Alerta de búsqueda — Agresión a civil',
+                message: `${entry.displayName} ha dejado KO a un civil inocente (${targetEntry.displayName}). Recompensa activa para Policía / Guardia Civil.`,
+                suspectPlayerId: entry.playerId,
+                suspectName: entry.displayName,
+                victimPlayerId: targetEntry.playerId,
+                victimName: targetEntry.displayName,
+                bountyEuros: 500,
+                x: targetEntry.x,
+                z: targetEntry.z,
+              },
+              'pursuit:alert',
+            );
+          }
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          this.logger.warn(`Failed to evaluate RDM status on KO: ${msg}`);
+        }
+      }
+
       this.broadcastRoom(`zone:${entry.locationId}`, 'world:event', {
         type: 'pvp_ko',
         title: 'KO en la calle',
@@ -1149,6 +1547,7 @@ export class RealtimeGateway
         vehicleId,
         vehicleClass,
         isDrifting,
+        isPassive,
       }) => ({
         playerId,
         displayName,
@@ -1161,6 +1560,7 @@ export class RealtimeGateway
         vehicleId,
         vehicleClass,
         isDrifting,
+        isPassive,
       }),
     );
   }

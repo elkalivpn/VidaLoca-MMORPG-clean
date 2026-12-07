@@ -10,6 +10,7 @@ import {
 import { AuthGuard } from '@nestjs/passport';
 import { MissionsService } from './missions.service';
 import {
+  AdvanceMissionDto,
   CreateCoopMissionDto,
   CreateMissionTemplateDto,
   JoinCoopMissionDto,
@@ -70,8 +71,13 @@ export class MissionsController {
   async advanceMission(
     @CurrentUser('id') userId: string,
     @Param('missionId') missionId: string,
+    @Body() dto?: AdvanceMissionDto,
   ) {
-    return this.missionsService.advanceMission(userId, missionId);
+    return this.missionsService.advanceMission(
+      userId,
+      missionId,
+      dto?.approach,
+    );
   }
 
   @Post(':missionId/abandon')

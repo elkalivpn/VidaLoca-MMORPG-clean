@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsIn,
   IsBoolean,
+  IsObject,
 } from 'class-validator';
 
 export type PlayerAnim = 'idle' | 'walk' | 'run' | 'drive';
@@ -92,4 +93,78 @@ export class CombatPvpHitDto {
   @IsString()
   @MaxLength(32)
   weaponType?: string;
+}
+
+export class PassiveModeDto {
+  @IsBoolean()
+  isPassive: boolean;
+}
+
+export class RegisterE2eeKeyDto {
+  @IsObject()
+  publicKeyJwk: Record<string, unknown>;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  fingerprint: string;
+}
+
+export class EncryptedDmDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  toPlayerId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  iv: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(4096)
+  ciphertext: string;
+
+  @IsObject()
+  senderPublicKeyJwk: Record<string, unknown>;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  senderFingerprint: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  algorithm: string;
+}
+
+export class VoiceSignalDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  toPlayerId: string;
+
+  @IsIn(['offer', 'answer', 'ice'])
+  signalType: 'offer' | 'answer' | 'ice';
+
+  @IsObject()
+  payload: Record<string, unknown>;
+}
+
+export const ALLOWED_EMOTES = [
+  'wave',
+  'surrender',
+  'dance',
+  'flex',
+  'police_halt',
+  'deal',
+] as const;
+
+export type AllowedEmote = (typeof ALLOWED_EMOTES)[number];
+
+export class PlayerEmoteDto {
+  @IsIn(ALLOWED_EMOTES)
+  emote: AllowedEmote;
 }

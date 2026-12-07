@@ -8,7 +8,11 @@ import {
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MissionStatus, Difficulty, MissionMode, Prisma } from '@prisma/client';
-import { CreateMissionTemplateDto } from './dto/missions.dto';
+import {
+  CreateMissionTemplateDto,
+  MISSION_APPROACHES,
+  MissionApproach,
+} from './dto/missions.dto';
 import { calculateLevelFromXp } from '../common/utils/level.util';
 import { isPlayerVipActive } from '../common/utils/vip.util';
 import { grantBattlePassXpTx } from '../common/utils/battle-pass.util';
@@ -35,6 +39,7 @@ export class MissionsService {
     HARD: 18_000,
     SUICIDE: 25_000,
   };
+  private readonly missionApproaches = new Map<string, MissionApproach>();
 
   constructor(
     private prisma: PrismaService,
@@ -374,7 +379,18 @@ export class MissionsService {
 
   // ─── Multi-Step Progression (Anti-Speedrun) ──────────────────────────
 
-  async advanceMission(userId: string, missionId: string) {
+  async advanceMission(
+    userId: string,
+    missionId: string,
+    approach?: MissionApproach,
+  ) {
+    if (
+      approach !== undefined &&
+      !(MISSION_APPROACHES as readonly string[]).includes(approach)
+    ) {
+      throw new BadRequestException('Enfoque táctico inválido');
+    }
+
     const player = await this.getPlayerOrThrow(userId);
     this.assertNotJailed(player.jailUntil);
 
@@ -466,13 +482,56 @@ export class MissionsService {
       steps,
       Math.ceil((newProgress / 100) * steps),
     );
+    const isCompleted = nextStatus === MissionStatus.COMPLETED;
+
+    if (approach) {
+      if (this.missionApproaches.size >= 5000) {
+        const oldest = this.missionApproaches.keys().next();
+        if (!oldest.done) this.missionApproaches.delete(oldest.value);
+      }
+      this.missionApproaches.set(mission.id, approach);
+
+      const mod = this.getApproachModifier(approach);
+      const baseEuros = toEuros(tpl.rewardEuros);
+      const baseXp = tpl.rewardXp;
+      const baseRep = tpl.rewardReputation ?? 0;
+
+      return {
+        ...updated,
+        approach,
+        approachModifier: {
+          approach,
+          xpMultiplier: mod.xpMultiplier,
+          eurosMultiplier: mod.eurosMultiplier,
+          reputationMultiplier: mod.reputationMultiplier,
+          heatDelta: mod.heatDelta,
+          narrative: mod.narrative,
+          appliedOnCompletion: isCompleted,
+          ...(isCompleted
+            ? {
+                modifiedRewards: {
+                  euros: Math.round(baseEuros * mod.eurosMultiplier),
+                  xp: Math.round(baseXp * mod.xpMultiplier),
+                  reputation: Math.round(baseRep * mod.reputationMultiplier),
+                },
+              }
+            : {}),
+        },
+        stepInfo: {
+          completedSteps,
+          totalSteps: steps,
+          completed: isCompleted,
+          nextStepDelaySec: Math.ceil(customStepMs / 1000),
+        },
+      };
+    }
 
     return {
       ...updated,
       stepInfo: {
         completedSteps,
         totalSteps: steps,
-        completed: nextStatus === MissionStatus.COMPLETED,
+        completed: isCompleted,
         nextStepDelaySec: Math.ceil(customStepMs / 1000),
       },
     };
@@ -494,6 +553,8 @@ export class MissionsService {
     ) {
       throw new BadRequestException('Solo puedes abandonar misiones activas');
     }
+
+    this.missionApproaches.delete(mission.id);
 
     return this.prisma.playerMission.update({
       where: { id: mission.id },
@@ -612,6 +673,10 @@ export class MissionsService {
     const isTeamBonus =
       tpl.mode === MissionMode.ONLINE_COOP && participants.length > 1;
     const bonusMultiplier = isTeamBonus ? 1.2 : 1.0;
+    const selectedApproach = this.missionApproaches.get(missionId);
+    const approachMod = selectedApproach
+      ? this.getApproachModifier(selectedApproach)
+      : null;
 
     const claimResult = await this.prisma.$transaction(async (tx) => {
       // Atomic status transition to prevent concurrent double-claim exploit
@@ -662,16 +727,23 @@ export class MissionsService {
 
         const participantVipActive = isPlayerVipActive(dbPlayer);
         const eurosMultiplier =
-          bonusMultiplier * (participantVipActive ? 1.05 : 1.0);
+          bonusMultiplier *
+          (participantVipActive ? 1.05 : 1.0) *
+          (approachMod?.eurosMultiplier ?? 1.0);
         const xpMultiplier =
-          bonusMultiplier * (participantVipActive ? 1.15 : 1.0);
+          bonusMultiplier *
+          (participantVipActive ? 1.15 : 1.0) *
+          (approachMod?.xpMultiplier ?? 1.0);
+        const repMultiplier = approachMod?.reputationMultiplier ?? 1.0;
 
         const grantedEuros = Math.round(
           toEuros(tpl.rewardEuros) * eurosMultiplier,
         );
         const grantedXp = Math.round(tpl.rewardXp * xpMultiplier);
         const grantedVidaCoins = tpl.rewardVidaCoins ?? 0;
-        const grantedReputation = tpl.rewardReputation ?? 0;
+        const grantedReputation = Math.round(
+          (tpl.rewardReputation ?? 0) * repMultiplier,
+        );
         const battlePassXpGain = Math.max(10, Math.round(grantedXp * 0.25));
 
         await tx.completedMission.create({
@@ -766,6 +838,7 @@ export class MissionsService {
 
       return {
         mission: { ...mission, status: MissionStatus.CLAIMED },
+        ...(selectedApproach ? { approach: selectedApproach } : {}),
         rewards: {
           euros: callerRewards.euros,
           xp: callerRewards.xp,
@@ -804,7 +877,40 @@ export class MissionsService {
         }
       }
     }
+    this.missionApproaches.delete(missionId);
     return claimResult;
+  }
+
+  private getApproachModifier(approach: MissionApproach) {
+    switch (approach) {
+      case 'STEALTH':
+        return {
+          xpMultiplier: 1.15,
+          eurosMultiplier: 1.0,
+          reputationMultiplier: 1.0,
+          heatDelta: -5,
+          narrative:
+            'Enfoque Sigilo: infiltración sin alarmas (+15% XP y menor rastro de heat).',
+        };
+      case 'ESCAPE':
+        return {
+          xpMultiplier: 1.0,
+          eurosMultiplier: 1.1,
+          reputationMultiplier: 1.0,
+          heatDelta: 0,
+          narrative:
+            'Enfoque Huida: extracción rápida con el botín (+10% EUR).',
+        };
+      case 'ASSAULT':
+        return {
+          xpMultiplier: 1.0,
+          eurosMultiplier: 1.2,
+          reputationMultiplier: 1.25,
+          heatDelta: 10,
+          narrative:
+            'Enfoque Asalto: golpe frontal de alto impacto (+20% EUR, +25% reputación).',
+        };
+    }
   }
 
   // ─── Helpers ─────────────────────────────────────────────────────────

@@ -238,8 +238,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ templateId }),
     }),
-  advanceMission: (missionId: string) =>
-    request(`/missions/${missionId}/advance`, { method: 'POST' }),
+  advanceMission: (missionId: string, approach?: string) =>
+    request(`/missions/${missionId}/advance`, {
+      method: 'POST',
+      ...(approach ? { body: JSON.stringify({ approach }) } : {}),
+    }),
   abandonMission: (missionId: string) =>
     request(`/missions/${missionId}/abandon`, { method: 'POST' }),
   skipMission: (templateId: string) =>

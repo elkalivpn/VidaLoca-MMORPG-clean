@@ -7,6 +7,7 @@ import {
   IsPositive,
   IsBoolean,
   IsInt,
+  IsIn,
   Min,
   Max,
   MaxLength,
@@ -155,4 +156,13 @@ export class CompleteMissionDto {
   @IsString()
   @IsNotEmpty()
   missionId: string;
+}
+
+export const MISSION_APPROACHES = ['STEALTH', 'ESCAPE', 'ASSAULT'] as const;
+export type MissionApproach = (typeof MISSION_APPROACHES)[number];
+
+export class AdvanceMissionDto {
+  @IsOptional()
+  @IsIn(MISSION_APPROACHES)
+  approach?: MissionApproach;
 }
