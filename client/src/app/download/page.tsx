@@ -42,7 +42,7 @@ const CITY_PREVIEW_IMAGES: Record<string, string> = {
   madrid_centro: '/images/madrid-hero.jpg',
   puerto_banus: '/images/marbella-banus.jpg',
   barcelona_gotico: '/images/barcelona-chase.jpg',
-  ibiza_daltvila: '/images/valencia-fleet.jpg',
+  ibiza_daltvila: '/images/vidaloca-loading.png',
 };
 
 const DEFAULT_DISTRICTS: FlagshipDistrict[] = [
@@ -145,84 +145,94 @@ export default function DownloadPortalPage() {
     'https://play.google.com/store/apps/details?id=com.nexusaiholding.vidaloca';
 
   return (
-    <main className="min-h-screen bg-zinc-950 px-4 py-10 text-zinc-100 sm:px-6">
-      <div className="mx-auto max-w-6xl space-y-10">
-        {/* Top Bar */}
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-6">
+    <div className="min-h-screen bg-[#070709] text-zinc-100">
+      <header className="sticky top-0 z-30 border-b border-zinc-800/70 bg-[#070709]/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-8">
           <div className="flex items-center gap-3">
-            <img
-              src="/images/vidaloca-logo.png"
-              alt="VidaLoca MMORPG"
-              className="h-11 w-11 rounded-xl border border-amber-500/40 object-cover"
-            />
-            <div>
-              <p className="text-lg font-black tracking-wide text-white">
-                VIDALOCA MMORPG (+18)
-              </p>
-              <p className="text-xs font-semibold uppercase tracking-widest text-rose-400">
-                Cliente Nativo Unreal Engine 5.5 · Google Play &amp; Desktop
-              </p>
-            </div>
+            <Link href="/" className="flex items-center gap-3">
+              <img
+                src="/images/vidaloca-logo.png"
+                alt="VidaLoca MMORPG"
+                className="h-9 w-9 border border-amber-500/40 object-cover"
+              />
+              <span className="font-display text-2xl tracking-[0.22em] text-white">
+                VIDALOCA
+              </span>
+            </Link>
+            <span className="border border-rose-500/60 bg-rose-600/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-widest text-rose-300">
+              +18
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <nav className="hidden items-center gap-7 text-xs font-bold uppercase tracking-[0.18em] text-zinc-400 md:flex">
+            <Link href="/" className="transition hover:text-white">
+              Inicio
+            </Link>
+            <Link href="/#tienda" className="transition hover:text-amber-300">
+              Tienda
+            </Link>
+            <Link href="/login" className="transition hover:text-white">
+              Cuenta
+            </Link>
+          </nav>
+
+          <div className="flex items-center gap-3">
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-bold ${
+              className={`inline-flex items-center gap-2 border px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] ${
                 status === 'online'
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
                   : status === 'offline'
-                    ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
-                    : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                    ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                    : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
               }`}
             >
-              <span>
-                {status === 'online'
-                  ? 'API & /ws-native ONLINE'
-                  : status === 'offline'
-                    ? 'Manifest Cache Local'
-                    : 'Verificando Backend...'}
-              </span>
+              <span
+                className={`h-1.5 w-1.5 ${
+                  status === 'online'
+                    ? 'bg-emerald-400'
+                    : status === 'offline'
+                      ? 'bg-rose-400'
+                      : 'bg-amber-400'
+                }`}
+              />
+              {status === 'online'
+                ? 'SERVIDOR ONLINE'
+                : status === 'offline'
+                  ? 'ESTADO LOCAL'
+                  : 'CONECTANDO'}
             </span>
-            <Link
-              href="/"
-              className="rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 font-bold text-zinc-200 transition hover:border-amber-400 hover:text-amber-300"
-            >
-              ← Portal Principal
-            </Link>
           </div>
-        </header>
+        </div>
+      </header>
 
+      <main className="mx-auto max-w-7xl space-y-16 px-4 py-12 sm:px-8 sm:py-16">
         {/* Hero */}
-        <section className="overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900/75 shadow-2xl">
-          <div className="h-1.5 w-full bg-gradient-to-r from-rose-600 via-amber-500 to-emerald-500" />
-          <div className="grid gap-8 p-6 sm:p-10 lg:grid-cols-12 lg:items-center">
-            <div className="space-y-4 lg:col-span-7">
-              <div className="flex flex-wrap gap-2 text-[11px] font-black uppercase tracking-wider">
-                <span className="rounded bg-rose-600 px-2 py-0.5 text-white">
-                  +18 PEGI / ESRB Mature
+        <section className="relative overflow-hidden border border-zinc-800 bg-[#0b0b0f]">
+          <div className="h-0.5 w-full bg-gradient-to-r from-amber-500 via-amber-300 to-transparent" />
+          <div className="grid gap-10 p-6 sm:p-10 lg:grid-cols-12 lg:items-center">
+            <div className="space-y-5 lg:col-span-7">
+              <div className="flex flex-wrap gap-2 text-[10px] font-bold uppercase tracking-[0.2em]">
+                <span className="border border-rose-500/50 bg-rose-600/20 px-2.5 py-1 text-rose-300">
+                  PEGI 18 · +18
                 </span>
-                <span className="rounded border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-amber-300">
+                <span className="border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-amber-300">
                   {manifest?.engine ?? 'Unreal Engine 5.5'}
                 </span>
-                <span className="rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-0.5 text-sky-300">
+                <span className="border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-zinc-300">
                   v{manifest?.latestClientVersion ?? '0.3.0-beta.1'}
                 </span>
-                <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-emerald-300">
-                  {manifest?.supportedZonesCount ?? 32} Zonas en Vivo
+                <span className="border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-emerald-300">
+                  {manifest?.supportedZonesCount ?? 32} Distritos Activos
                 </span>
               </div>
 
-              <h1 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
-                Fotorrealismo Urbano Español en{' '}
-                <span className="bg-gradient-to-r from-rose-400 via-amber-300 to-amber-500 bg-clip-text text-transparent">
-                  Unreal Engine 5.5
-                </span>
+              <h1 className="font-display text-5xl uppercase leading-[0.9] tracking-wide text-white sm:text-7xl">
+                Unreal Engine 5.5 · Cliente Nativo
               </h1>
-              <p className="text-sm leading-relaxed text-zinc-300 sm:text-base">
-                Iluminación global con Lumen, geometría Nanite, personajes
-                MetaHuman, física de vehículos Chaos Vehicles y economía
-                persistente conectada al mismo servidor autoritativo en
-                Railway (PostgreSQL + Redis + WebSocket nativo <code>/ws-native</code>).
+              <p className="max-w-2xl text-sm leading-relaxed text-zinc-300 sm:text-base">
+                Iluminación global Lumen, geometría Nanite, personajes
+                MetaHuman, conducción realista Chaos Vehicles y mundo persistente
+                en tiempo real sobre un servidor autoritativo único.
               </p>
 
               <div className="flex flex-wrap gap-3 pt-2">
@@ -230,93 +240,109 @@ export default function DownloadPortalPage() {
                   href={playUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-500 px-5 py-3 text-xs font-black uppercase tracking-wider text-zinc-950 shadow-lg shadow-emerald-500/20 transition hover:from-emerald-300 hover:to-emerald-400"
+                  className="bg-amber-500 px-6 py-3.5 text-xs font-black uppercase tracking-[0.2em] text-zinc-950 transition hover:bg-amber-400"
                 >
-                  Google Play · {packageName}
+                  Google Play · Android
                 </a>
                 <Link
-                  href="/play"
-                  className="rounded-xl border border-zinc-700 bg-zinc-950 px-5 py-3 text-xs font-bold uppercase tracking-wider text-zinc-200 transition hover:border-amber-400 hover:text-amber-300"
+                  href="/login"
+                  className="border border-zinc-700 bg-zinc-950/90 px-6 py-3.5 text-xs font-bold uppercase tracking-[0.2em] text-zinc-200 transition hover:border-amber-400 hover:text-white"
                 >
-                  Acceso Rápido Web
+                  Crear o Acceder a Cuenta
                 </Link>
               </div>
             </div>
 
             <div className="lg:col-span-5">
-              <img
-                src="/images/madrid-hero.jpg"
-                alt="Gran Vía Madrid Nocturno en Unreal Engine 5.5"
-                className="aspect-video w-full rounded-2xl border border-zinc-800 object-cover shadow-xl"
-              />
+              <div className="overflow-hidden border border-zinc-800">
+                <img
+                  src="/images/key-art-hero.png"
+                  alt="VidaLoca MMORPG en Unreal Engine 5.5"
+                  className="aspect-video w-full object-cover"
+                />
+              </div>
             </div>
           </div>
         </section>
 
         {/* Platform Release Cards */}
-        <section className="grid gap-6 md:grid-cols-3">
-          <div className="rounded-2xl border border-emerald-500/35 bg-zinc-900/75 p-6">
-            <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black uppercase text-emerald-300">
-              Android · Google Play (AAB)
-            </span>
-            <h2 className="mt-3 text-xl font-black text-white">
-              Android Vulkan Mobile
+        <section className="space-y-6">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.26em] text-amber-400">
+              Arquitectura Multiplataforma
+            </p>
+            <h2 className="mt-1 font-display text-4xl uppercase tracking-wide text-white">
+              Plataformas Compatibles
             </h2>
-            <ul className="mt-3 space-y-1.5 text-xs text-zinc-300">
-              <li>Paquete: {packageName}</li>
-              <li>Arquitectura: ARM64-v8a (AAB firmado)</li>
-              <li>SDK: Android 10+ (API 29) · Target API 35</li>
-              <li>Gráficos: Vulkan SM5 + Escalado Dinámico 60 FPS</li>
-            </ul>
           </div>
 
-          <div className="rounded-2xl border border-sky-500/35 bg-zinc-900/75 p-6">
-            <span className="rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-black uppercase text-sky-300">
-              Windows 64-bit (DX12)
-            </span>
-            <h2 className="mt-3 text-xl font-black text-white">
-              PC Master Build HD
-            </h2>
-            <ul className="mt-3 space-y-1.5 text-xs text-zinc-300">
-              <li>RHI: DirectX 12 SM6 + TSR + VSM</li>
-              <li>GPU recomendada: RTX 3060 / RX 6700 XT+</li>
-              <li>Objetivos: 1080p 60 FPS (Medium) / 4K Ultra</li>
-              <li>Controles: Teclado/Ratón + DualSense/Xbox</li>
-            </ul>
-          </div>
+          <div className="grid gap-6 md:grid-cols-3">
+            <div className="border border-zinc-800 bg-[#0d0d12] p-6">
+              <div className="mb-4 h-0.5 w-12 bg-sky-400" />
+              <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-sky-400">
+                Windows 64-bit · DirectX 12
+              </p>
+              <h3 className="mt-2 font-display text-3xl uppercase tracking-wide text-white">
+                PC Master Build HD
+              </h3>
+              <ul className="mt-4 space-y-2 text-xs text-zinc-400">
+                <li>Renderizado DirectX 12 SM6 con Lumen y Nanite</li>
+                <li>GPU recomendada: RTX 3060 / RX 6700 XT o superior</li>
+                <li>Objetivos: 1080p 60 FPS / 4K Ultra</li>
+                <li>Teclado/ratón y soporte nativo DualSense y Xbox</li>
+              </ul>
+            </div>
 
-          <div className="rounded-2xl border border-zinc-700 bg-zinc-900/75 p-6">
-            <span className="rounded border border-zinc-600 bg-zinc-800 px-2 py-0.5 text-[10px] font-black uppercase text-zinc-200">
-              macOS Apple Silicon
-            </span>
-            <h2 className="mt-3 text-xl font-black text-white">
-              Mac Metal SM6 Nativo
-            </h2>
-            <ul className="mt-3 space-y-1.5 text-xs text-zinc-300">
-              <li>RHI: Metal SM6 nativo sin emulación</li>
-              <li>Chip recomendado: Apple M2 Pro o superior</li>
-              <li>Misma cuenta, progresión e inventario MMO</li>
-              <li>Smartphone OS + Voz/Chat de zona en vivo</li>
-            </ul>
+            <div className="border border-zinc-800 bg-[#0d0d12] p-6">
+              <div className="mb-4 h-0.5 w-12 bg-amber-400" />
+              <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-amber-400">
+                macOS · Apple Silicon Metal
+              </p>
+              <h3 className="mt-2 font-display text-3xl uppercase tracking-wide text-white">
+                Mac Metal SM6 Nativo
+              </h3>
+              <ul className="mt-4 space-y-2 text-xs text-zinc-400">
+                <li>Pipeline Metal SM6 nativo sin capas de emulación</li>
+                <li>Recomendado: Apple Silicon M2 Pro o superior</li>
+                <li>Misma cuenta, progresión e inventario sincronizado</li>
+                <li>Audio espacial de zona y mandos Bluetooth</li>
+              </ul>
+            </div>
+
+            <div className="border border-zinc-800 bg-[#0d0d12] p-6">
+              <div className="mb-4 h-0.5 w-12 bg-emerald-400" />
+              <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-400">
+                Android · Vulkan Mobile
+              </p>
+              <h3 className="mt-2 font-display text-3xl uppercase tracking-wide text-white">
+                Google Play (AAB)
+              </h3>
+              <ul className="mt-4 space-y-2 text-xs text-zinc-400">
+                <li>Paquete oficial: {packageName}</li>
+                <li>Arquitectura ARM64-v8a con escalado dinámico a 60 FPS</li>
+                <li>Compatible desde Android 10 (API 29) a Android 15</li>
+                <li>HUD táctil adaptativo y soporte para mandos Bluetooth</li>
+              </ul>
+            </div>
           </div>
         </section>
 
         {/* Flagship Cities */}
-        <section className="space-y-4">
+        <section className="space-y-6">
           <div>
-            <h2 className="text-2xl font-black text-white">
-              4 Distritos Insignia HD (Fase 1–3)
-            </h2>
-            <p className="text-sm text-zinc-400">
-              Cada ciudad se sincroniza con el viaje interurbano del servidor y
-              carga su mapa UE 5.5 dedicado.
+            <p className="text-[11px] font-bold uppercase tracking-[0.26em] text-amber-400">
+              Escenarios HD
             </p>
+            <h2 className="mt-1 font-display text-4xl uppercase tracking-wide text-white">
+              Distritos Insignia en España
+            </h2>
           </div>
+
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {districts.map((dist) => (
               <div
                 key={dist.zoneId}
-                className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/70"
+                className="overflow-hidden border border-zinc-800 bg-[#0d0d12]"
               >
                 <img
                   src={
@@ -326,15 +352,15 @@ export default function DownloadPortalPage() {
                   alt={dist.displayName}
                   className="aspect-video w-full object-cover"
                 />
-                <div className="space-y-1.5 p-4">
-                  <p className="text-[11px] font-black uppercase tracking-wider text-amber-400">
-                    {dist.city} · {dist.zoneId}
+                <div className="space-y-1.5 p-5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-amber-400">
+                    {dist.city}
                   </p>
-                  <h3 className="text-sm font-black text-white">
+                  <h3 className="text-base font-bold text-white">
                     {dist.displayName}
                   </h3>
-                  <p className="text-[11px] text-zinc-400">
-                    Mapa: <code>{dist.mapPath}</code>
+                  <p className="text-xs text-zinc-400">
+                    {dist.pois.length} puntos estratégicos activos en el distrito.
                   </p>
                 </div>
               </div>
@@ -342,33 +368,33 @@ export default function DownloadPortalPage() {
           </div>
         </section>
 
-        {/* Google Play & Legal Compliance Footer */}
-        <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-zinc-800 pt-6 text-xs text-zinc-400">
+        {/* Legal Compliance Footer */}
+        <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-zinc-800/80 pt-8 text-xs text-zinc-500">
           <span>
             Nexus AI Holding · VidaLoca MMORPG (+18) · {packageName}
           </span>
-          <div className="flex flex-wrap gap-4">
+          <div className="flex flex-wrap gap-6">
             <Link
               href="/privacy"
-              className="font-semibold text-zinc-300 hover:text-amber-300"
+              className="transition hover:text-zinc-200"
             >
-              Política de Privacidad
+              Privacidad
             </Link>
             <Link
               href="/delete-account"
-              className="font-semibold text-rose-300 hover:underline"
+              className="text-rose-400 transition hover:underline"
             >
-              Eliminar Cuenta y Datos (Google Play)
+              Eliminar Cuenta y Datos
             </Link>
             <Link
               href="/terms"
-              className="font-semibold text-zinc-300 hover:text-amber-300"
+              className="transition hover:text-zinc-200"
             >
               Términos (+18)
             </Link>
           </div>
         </footer>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

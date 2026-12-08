@@ -1,26 +1,38 @@
 import type { Metadata, Viewport } from 'next';
+import { Bebas_Neue, Inter } from 'next/font/google';
 import PwaRegistrar from '@/components/PwaRegistrar';
 import './globals.css';
+
+const bebasNeue = Bebas_Neue({
+  weight: '400',
+  subsets: ['latin'],
+  variable: '--font-display',
+  display: 'swap',
+});
+
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-sans',
+  display: 'swap',
+});
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || 'https://vidaloca.nexusaiholding.com';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: 'VidaLoca MMORPG (+18) — Mundo Abierto 3D en España a 60 FPS',
+  title: 'VidaLoca MMORPG (+18) — Mundo Abierto en España · Unreal Engine 5.5',
   description:
-    'VidaLoca MMORPG (+18): juego mundo abierto 3D en navegador sin descargas (60 FPS). Alternativa a GTA Online y OneState RP en Madrid, Marbella, Barcelona y Valencia con mandos PS5/Xbox/Switch, Modo Pasivo Anti-RDM y Chat E2EE.',
+    'VidaLoca MMORPG (+18): mundo abierto persistente ambientado en Madrid, Marbella, Barcelona y Valencia sobre Unreal Engine 5.5 para Windows, macOS y Android.',
   keywords: [
     'VidaLoca MMORPG',
-    'juego mundo abierto 3D navegador',
-    'alternativa GTA Online OneState RP',
-    'open world RP browser game',
-    '60 FPS Web 3D MMORPG',
-    'PS5 Xbox Switch controller browser game',
-    'juego online españa +18',
-    'MMORPG adultos navegador',
-    'drift 3D españa',
-    'GTA RP sin descargas PWA',
+    'mundo abierto españa',
+    'MMORPG Unreal Engine 5.5',
+    'videojuego mundo abierto +18',
+    'roleplay españa',
+    'Madrid Gran Via videojuego',
+    'Marbella Puerto Banus juego',
+    'cliente nativo Unreal Engine 5',
   ],
   alternates: {
     canonical: '/',
@@ -40,9 +52,9 @@ export const metadata: Metadata = {
     apple: '/icons/icon-192.png',
   },
   openGraph: {
-    title: 'VidaLoca MMORPG (+18) — España es tuya · 60 FPS Sin Descargas',
+    title: 'VidaLoca MMORPG (+18) — España es tuya · Unreal Engine 5.5',
     description:
-      'Open world RP browser game en España (+18): 60 FPS Web 3D & PWA, soporte nativo para mandos PS5/Xbox/Switch, Escudo Anti-RDM, Chat E2EE, conducción con drift, 78 misiones, Mercado P2P y Club VIP.',
+      'Mundo abierto persistente en España (+18): Madrid, Marbella, Barcelona y Valencia con iluminación Lumen, física realista de conducción, facciones y economía viva.',
     url: SITE_URL,
     siteName: 'VidaLoca MMORPG (+18)',
     locale: 'es_ES',
@@ -50,31 +62,31 @@ export const metadata: Metadata = {
     type: 'website',
     images: [
       {
-        url: '/images/vidaloca-logo.png',
-        width: 1200,
-        height: 630,
-        alt: 'VidaLoca MMORPG (+18) — Logotipo Oficial',
-      },
-      {
-        url: '/images/vidaloca-loading.png',
-        width: 1200,
-        height: 630,
-        alt: 'VidaLoca MMORPG (+18) — Asfalto Nocturno y Moto',
+        url: '/images/key-art-hero.png',
+        width: 1920,
+        height: 1080,
+        alt: 'VidaLoca MMORPG (+18) — Key Art Oficial',
       },
       {
         url: '/images/madrid-hero.jpg',
         width: 1200,
         height: 630,
-        alt: 'VidaLoca MMORPG (+18) — Mundo Abierto 3D en España',
+        alt: 'VidaLoca MMORPG (+18) — Madrid Gran Vía',
+      },
+      {
+        url: '/images/marbella-banus.jpg',
+        width: 1200,
+        height: 630,
+        alt: 'VidaLoca MMORPG (+18) — Marbella Puerto Banús',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'VidaLoca MMORPG (+18) — Mundo Abierto 3D a 60 FPS en Navegador',
+    title: 'VidaLoca MMORPG (+18) — Mundo Abierto en España',
     description:
-      'Alternativa a GTA Online y OneState RP sin descargas: juega gratis en 1 clic a 60 FPS con mando PS5, Xbox o Switch, Zero Pay-to-Win y Chat E2EE.',
-    images: ['/images/vidaloca-logo.png', '/images/madrid-hero.jpg'],
+      'Mundo abierto en Madrid, Marbella, Barcelona y Valencia sobre Unreal Engine 5.5 para Windows, macOS y Android.',
+    images: ['/images/key-art-hero.png', '/images/madrid-hero.jpg'],
   },
 };
 
@@ -85,47 +97,39 @@ const STRUCTURED_DATA = {
       '@type': 'VideoGame',
       '@id': `${SITE_URL}/#videogame`,
       name: 'VidaLoca MMORPG (+18)',
-      alternateName: ['VidaLoca RP', 'VidaLoca Open World 3D'],
+      alternateName: ['VidaLoca', 'VidaLoca RP'],
       description:
-        'MMORPG de mundo abierto 3D (+18) ambientado en España, jugable gratis en navegador y PWA a 60 FPS sin descargas pesadas, con soporte nativo para mandos PS5, Xbox y Switch, Modo Pasivo Anti-RDM y chat cifrado E2EE.',
+        'MMORPG de mundo abierto (+18) ambientado en ciudades españolas sobre Unreal Engine 5.5, con servidor autoritativo persistente, facciones, economía viva y soporte nativo de mandos.',
       url: SITE_URL,
-      image: `${SITE_URL}/images/madrid-hero.jpg`,
+      image: `${SITE_URL}/images/key-art-hero.png`,
       genre: ['MMORPG', 'Open World', 'Action', 'Roleplay', 'Racing'],
-      gamePlatform: [
-        'Web Browser',
-        'Progressive Web App (PWA)',
-        'Windows',
-        'macOS',
-        'Linux',
-        'Android',
-        'iOS',
-      ],
+      gamePlatform: ['Windows', 'macOS', 'Android', 'Web Preview'],
       applicationCategory: 'Game',
-      operatingSystem: 'Web, Windows, macOS, Linux, Android, iOS',
+      operatingSystem: 'Windows 10/11, macOS Apple Silicon, Android 10+',
       contentRating: 'PEGI 18 / +18',
       inLanguage: ['es', 'en'],
-      playMode: ['MultiPlayer', 'CoOp', 'SinglePlayer'],
+      playMode: ['MultiPlayer', 'CoOp'],
       offers: {
         '@type': 'Offer',
         price: '0',
         priceCurrency: 'EUR',
         availability: 'https://schema.org/InStock',
-        url: `${SITE_URL}/play`,
+        url: `${SITE_URL}/download`,
       },
     },
     {
       '@type': 'SoftwareApplication',
       '@id': `${SITE_URL}/#software`,
-      name: 'VidaLoca MMORPG Web 3D & PWA',
-      operatingSystem: 'Windows, macOS, Linux, Android, iOS, Web Browser',
+      name: 'VidaLoca MMORPG — Cliente Nativo UE 5.5',
+      operatingSystem: 'Windows 64-bit (DX12), macOS (Metal), Android (Vulkan)',
       applicationCategory: 'GameApplication',
       url: SITE_URL,
       downloadUrl: `${SITE_URL}/download`,
       featureList: [
-        '60 FPS Web 3D engine with instant 1-click guest play',
-        'Native PS5 DualSense, Xbox and Nintendo Switch controller support',
-        'Zero Pay-to-Win balance with Anti-RDM Passive Mode and Safe Zones',
-        'End-to-End Encrypted (E2EE) browser chat using ECDH P-256 and AES-256-GCM',
+        'Unreal Engine 5.5 con iluminación global Lumen y geometría Nanite',
+        'Física vehicular Chaos Vehicles con soporte nativo de DualSense y Xbox',
+        'Facciones urbanas, economía persistente y equilibrio Zero Pay-to-Win',
+        'Protección Anti-RDM, Modo Pasivo y Zonas Seguras en cada distrito',
       ],
       offers: {
         '@type': 'Offer',
@@ -136,7 +140,7 @@ const STRUCTURED_DATA = {
     {
       '@type': 'OfferCatalog',
       '@id': `${SITE_URL}/#catalog`,
-      name: 'Tienda Oficial VidaLoca MMORPG (PayPal Checkout)',
+      name: 'Tienda Oficial VidaLoca MMORPG (PayPal)',
       url: `${SITE_URL}/#tienda`,
       itemListElement: [
         {
@@ -165,49 +169,11 @@ const STRUCTURED_DATA = {
         },
       ],
     },
-    {
-      '@type': 'FAQPage',
-      '@id': `${SITE_URL}/#faq`,
-      mainEntity: [
-        {
-          '@type': 'Question',
-          name: '¿Cómo jugar gratis a VidaLoca MMORPG sin descargar gigas?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Pulsa "Jugar Gratis Ya (Invitado)" en el portal superior para entrar al mundo abierto 3D de España en el navegador a 60 FPS en segundos, o instala la App PWA en 1 clic.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: '¿Es compatible con mandos de PS5, Xbox y Nintendo Switch?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Sí. VidaLoca soporta de forma nativa mandos PS5 DualSense, Xbox Wireless/USB y Nintendo Switch Pro por USB o Bluetooth tanto en PC como en móviles Android e iOS.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: '¿VidaLoca MMORPG es Pay-to-Win o permite RDM abusivo?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'No. Mantiene política Zero Pay-to-Win en combate y cuenta con Escudo Anti-RDM, Modo Pasivo activable y Zonas Seguras protegidas en cada ciudad.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: '¿Cómo funciona el Chat Cifrado E2EE en el navegador?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Los mensajes privados utilizan criptografía de extremo a extremo (ECDH P-256 + AES-256-GCM) ejecutada directamente en tu navegador para proteger tu privacidad.',
-          },
-        },
-      ],
-    },
   ],
 };
 
 export const viewport: Viewport = {
-  themeColor: '#f59e0b',
+  themeColor: '#070709',
 };
 
 export default function RootLayout({
@@ -216,8 +182,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es">
-      <body>
+    <html lang="es" className={`${bebasNeue.variable} ${inter.variable}`}>
+      <body className="bg-[#070709] font-sans text-zinc-100 antialiased">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}

@@ -74,7 +74,7 @@ const FALLBACK_PRODUCTS: PayPalStoreProduct[] = [
     id: 'vip_pass_7d',
     category: 'VIP_PASS',
     name: 'Club VIP VidaLoca (7 días)',
-    subtitle: '7 días de estatus 👑 VIP directo',
+    subtitle: '7 días de estatus VIP directo',
     description:
       '+15% XP global, +5% € en misiones y rentas, 3% tasa P2P, Battle Pass Premium incluido y catálogo VIP.',
     amountEur: 2.49,
@@ -87,7 +87,7 @@ const FALLBACK_PRODUCTS: PayPalStoreProduct[] = [
     id: 'vip_pass_30d',
     category: 'VIP_PASS',
     name: 'Club VIP VidaLoca (30 días)',
-    subtitle: '1 mes completo de estatus 👑 VIP',
+    subtitle: '1 mes completo de estatus VIP',
     description:
       'Todas las ventajas del Club VIP y acceso al Battle Pass Premium durante 30 días acumulables.',
     amountEur: 6.99,
@@ -102,7 +102,7 @@ const FALLBACK_PRODUCTS: PayPalStoreProduct[] = [
     id: 'vip_pass_90d',
     category: 'VIP_PASS',
     name: 'Club VIP VidaLoca (90 días · Trimestre)',
-    subtitle: '90 días de estatus 👑 VIP máximo',
+    subtitle: '90 días de estatus VIP máximo',
     description:
       'Trimestre completo VIP con 35% de ahorro frente al pase semanal.',
     amountEur: 16.99,
@@ -133,22 +133,22 @@ const CATEGORY_TABS: Array<{
   id: 'ALL' | PayPalProductCategory;
   label: string;
 }> = [
-  { id: 'ALL', label: 'Todo (8)' },
-  { id: 'VIDACOINS', label: '🪙 VidaCoins' },
-  { id: 'VIP_PASS', label: '👑 Club VIP' },
-  { id: 'BATTLE_PASS', label: '🎟️ Battle Pass' },
+  { id: 'ALL', label: 'Todos (8)' },
+  { id: 'VIDACOINS', label: 'VidaCoins' },
+  { id: 'VIP_PASS', label: 'Club VIP' },
+  { id: 'BATTLE_PASS', label: 'Battle Pass' },
 ];
 
 const CATEGORY_STYLES: Record<PayPalProductCategory, string> = {
-  VIDACOINS: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-  VIP_PASS: 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300',
-  BATTLE_PASS: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+  VIDACOINS: 'border-amber-500/40 bg-zinc-950/85 text-amber-300',
+  VIP_PASS: 'border-fuchsia-500/40 bg-zinc-950/85 text-fuchsia-300',
+  BATTLE_PASS: 'border-emerald-500/40 bg-zinc-950/85 text-emerald-300',
 };
 
 const CATEGORY_LABELS: Record<PayPalProductCategory, string> = {
-  VIDACOINS: '🪙 VidaCoins',
-  VIP_PASS: '👑 Club VIP',
-  BATTLE_PASS: '🎟️ Battle Pass',
+  VIDACOINS: 'VidaCoins',
+  VIP_PASS: 'Club VIP',
+  BATTLE_PASS: 'Battle Pass',
 };
 
 const PRODUCT_THUMBNAILS: Record<string, string> = {
@@ -168,10 +168,10 @@ const CATEGORY_FALLBACK_BG: Record<PayPalProductCategory, string> = {
   BATTLE_PASS: 'from-emerald-950/90 via-zinc-900 to-zinc-950',
 };
 
-const CATEGORY_ICON: Record<PayPalProductCategory, string> = {
-  VIDACOINS: '🪙',
-  VIP_PASS: '👑',
-  BATTLE_PASS: '🎟️',
+const CATEGORY_MONOGRAM: Record<PayPalProductCategory, string> = {
+  VIDACOINS: 'VC',
+  VIP_PASS: 'VIP',
+  BATTLE_PASS: 'BP',
 };
 
 const ORDER_STATUS_LABELS: Record<PaymentOrderSummary['status'], string> = {
@@ -297,7 +297,7 @@ export default function PayPalStoreSection({
           playCoinSfx();
           setStatusBanner({
             type: 'success',
-            text: `✓ Pago confirmado (${captured.productName}): ${captured.rewardDetail}.`,
+            text: `Pago confirmado (${captured.productName}): ${captured.rewardDetail}.`,
           });
           await refreshPlayer();
           await loadOrders();
@@ -331,7 +331,7 @@ export default function PayPalStoreSection({
     if (!catalogLoaded || !catalog.configured) {
       setStatusBanner({
         type: 'error',
-        text: 'PayPal aún no está activado con credenciales en el servidor. Configura PAYPAL_CLIENT_ID y PAYPAL_CLIENT_SECRET en Railway.',
+        text: 'La tienda PayPal está temporalmente en mantenimiento. Inténtalo de nuevo en unos minutos.',
       });
       return;
     }
@@ -365,33 +365,33 @@ export default function PayPalStoreSection({
   const canPayNow = Boolean(!token || (catalogLoaded && catalog.configured));
 
   const content = (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-sky-400/50 bg-sky-500/20 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-sky-300">
-              💳 Tienda Oficial · PayPal Checkout
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="border border-sky-400/40 bg-sky-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-sky-300">
+              Tienda Oficial · PayPal
             </span>
             {catalog.environment === 'SANDBOX' ? (
-              <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                🧪 Modo Pruebas · PayPal Sandbox
+              <span className="border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300">
+                PayPal Sandbox
               </span>
             ) : (
-              <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                🔒 Pagos Reales en EUR
+              <span className="border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
+                PayPal Live · EUR
               </span>
             )}
           </div>
 
           {mode === 'landing' ? (
             <>
-              <h2 className="mt-3 text-3xl font-black tracking-tight text-white sm:text-4xl">
-                Recarga VidaCoins, Club VIP y Battle Pass con PayPal
+              <h2 className="mt-3 font-display text-4xl uppercase tracking-wide text-white sm:text-5xl">
+                VidaCoins, Club VIP y Battle Pass
               </h2>
-              <p className="mt-2 max-w-2xl text-sm text-zinc-300">
-                Compra segura con PayPal Orders v2 y entrega automática al
-                instante en tu personaje. Puedes conseguir VidaCoins jugando o
-                recargar directamente aquí.
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-zinc-400">
+                Pago directo con PayPal y acreditación automática en tu
+                personaje. Todos los objetos de combate se obtienen jugando:
+                sin ventajas de pago en tiroteos.
               </p>
             </>
           ) : (
@@ -408,10 +408,10 @@ export default function PayPalStoreSection({
         </div>
 
         {token && player && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-zinc-900/85 px-3.5 py-2 text-xs">
-            <span className="text-zinc-400">Tu cuenta:</span>
+          <div className="flex flex-wrap items-center gap-2.5 border border-zinc-800 bg-[#0d0d12] px-4 py-2.5 text-xs">
+            <span className="uppercase tracking-wider text-zinc-500">Cuenta:</span>
             <strong className="text-white">{player.displayName}</strong>
-            <span className="rounded bg-amber-500/20 px-2 py-0.5 font-black text-amber-300">
+            <span className="bg-amber-500/15 px-2.5 py-0.5 font-black text-amber-300">
               {player.vidaCoins} VC
             </span>
           </div>
@@ -419,52 +419,41 @@ export default function PayPalStoreSection({
       </div>
 
       {catalogLoaded && !catalog.configured && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-950/25 px-4 py-3 text-xs text-amber-200">
-          <strong>PayPal pendiente de activar claves en el servidor:</strong> el
-          catálogo y las rutas ya están listos; añade{' '}
-          <code className="rounded bg-zinc-900 px-1 py-0.5 text-amber-300">
-            PAYPAL_CLIENT_ID
-          </code>{' '}
-          y{' '}
-          <code className="rounded bg-zinc-900 px-1 py-0.5 text-amber-300">
-            PAYPAL_CLIENT_SECRET
-          </code>{' '}
-          en Railway para habilitar el botón de cobro.
+        <div className="border-l-2 border-amber-400 bg-amber-950/20 px-4 py-3 text-xs text-amber-200">
+          La tienda PayPal está temporalmente en mantenimiento. Vuelve en unos minutos.
         </div>
       )}
 
       {token && isGuest && (
-        <div className="rounded-xl border border-sky-500/40 bg-sky-950/25 px-4 py-2.5 text-xs text-sky-200">
-          Estás en sesión de <strong>Invitado</strong>. Te recomendamos guardar
-          tu cuenta con correo electrónico antes o después de comprar para no
-          perder tus VidaCoins ni tu pase VIP al cambiar de dispositivo.
+        <div className="border-l-2 border-sky-400 bg-sky-950/20 px-4 py-2.5 text-xs text-sky-200">
+          Estás en sesión de <strong>Invitado</strong>. Guarda tu cuenta con correo electrónico antes o después de comprar para conservar tus VidaCoins y tu pase VIP en cualquier dispositivo.
         </div>
       )}
 
       {statusBanner && (
         <div
-          className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+          className={`border-l-2 px-4 py-3 text-xs font-medium ${
             statusBanner.type === 'success'
-              ? 'border-emerald-500/50 bg-emerald-950/35 text-emerald-200'
+              ? 'border-emerald-400 bg-emerald-950/30 text-emerald-200'
               : statusBanner.type === 'error'
-                ? 'border-rose-500/50 bg-rose-950/35 text-rose-200'
-                : 'border-sky-500/40 bg-sky-950/30 text-sky-200'
+                ? 'border-rose-500 bg-rose-950/30 text-rose-200'
+                : 'border-sky-400 bg-sky-950/30 text-sky-200'
           }`}
         >
           {statusBanner.text}
         </div>
       )}
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-2">
         {CATEGORY_TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setFilter(tab.id)}
-            className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+            className={`border px-4 py-2 text-xs font-bold uppercase tracking-[0.16em] transition ${
               filter === tab.id
-                ? 'border-sky-400 bg-sky-500 text-zinc-950 shadow-md shadow-sky-500/20'
-                : 'border-zinc-800 bg-zinc-900/80 text-zinc-300 hover:border-sky-500/40 hover:text-white'
+                ? 'border-amber-400 bg-amber-500 text-zinc-950'
+                : 'border-zinc-800 bg-[#0d0d12] text-zinc-400 hover:border-zinc-600 hover:text-white'
             }`}
           >
             {tab.label}
@@ -472,7 +461,7 @@ export default function PayPalStoreSection({
         ))}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {visibleProducts.map((product) => {
           const isBusy = busyProductId === product.id;
           const isHighlighted = highlightedProductId === product.id;
@@ -480,12 +469,12 @@ export default function PayPalStoreSection({
           return (
             <div
               key={product.id}
-              className={`group flex flex-col justify-between overflow-hidden rounded-2xl border transition ${
+              className={`group flex flex-col justify-between overflow-hidden border transition ${
                 isHighlighted
-                  ? 'border-sky-400 bg-sky-950/25 shadow-lg shadow-sky-500/20'
+                  ? 'border-sky-400 bg-[#0f131a] shadow-lg shadow-sky-500/15'
                   : product.highlight
-                    ? 'border-amber-500/45 bg-zinc-900/90 shadow-lg shadow-amber-500/10'
-                    : 'border-zinc-800 bg-zinc-900/75 hover:border-zinc-700'
+                    ? 'border-amber-500/45 bg-[#0d0d12]'
+                    : 'border-zinc-800/90 bg-[#0d0d12] hover:border-zinc-700'
               }`}
             >
               <div>
@@ -494,9 +483,9 @@ export default function PayPalStoreSection({
                 >
                   <div
                     aria-hidden="true"
-                    className="absolute inset-0 flex items-center justify-center text-4xl opacity-35"
+                    className="font-display absolute inset-0 flex items-center justify-center text-5xl tracking-widest text-white/15"
                   >
-                    {CATEGORY_ICON[product.category]}
+                    {CATEGORY_MONOGRAM[product.category]}
                   </div>
                   {thumbnailSrc && (
                     <img
@@ -509,37 +498,39 @@ export default function PayPalStoreSection({
                       className="relative z-10 h-full w-full object-cover transition duration-500 group-hover:scale-105"
                     />
                   )}
-                  <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-zinc-950/90 via-zinc-950/20 to-transparent" />
-                  <div className="absolute left-2.5 right-2.5 top-2.5 z-30 flex items-center justify-between gap-2">
+                  <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-[#0d0d12] via-transparent to-black/30" />
+                  <div className="absolute left-3 right-3 top-3 z-30 flex items-center justify-between gap-2">
                     <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold backdrop-blur-md ${CATEGORY_STYLES[product.category]}`}
+                      className={`border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md ${CATEGORY_STYLES[product.category]}`}
                     >
                       {CATEGORY_LABELS[product.category]}
                     </span>
                     {product.badge && (
-                      <span className="rounded bg-amber-500 px-2 py-0.5 text-[10px] font-black text-zinc-950 shadow">
+                      <span className="bg-amber-500 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-zinc-950">
                         {product.badge}
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div className="p-4 pb-0">
-                  <h4 className="text-base font-black text-white">
+                <div className="p-5 pb-0">
+                  <h4 className="text-base font-bold text-white">
                     {product.name}
                   </h4>
                   <p className="mt-0.5 text-xs font-semibold text-amber-300">
                     {product.subtitle}
                   </p>
-                  <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+                  <p className="mt-2.5 text-xs leading-relaxed text-zinc-400">
                     {product.description}
                   </p>
                 </div>
               </div>
 
-              <div className="mt-4 space-y-2.5 border-t border-zinc-800/80 p-4 pt-3">
+              <div className="mt-5 space-y-3 border-t border-zinc-800/80 p-5 pt-4">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-[11px] text-zinc-400">Total</span>
+                  <span className="text-[11px] uppercase tracking-wider text-zinc-500">
+                    Total
+                  </span>
                   <span className="text-xl font-black text-white">
                     {product.amountEur.toLocaleString('es-ES', {
                       minimumFractionDigits: 2,
@@ -555,14 +546,14 @@ export default function PayPalStoreSection({
                   onClick={() => {
                     void handleCheckout(product);
                   }}
-                  className="w-full rounded-xl bg-gradient-to-r from-[#0070ba] to-[#003087] px-3 py-2.5 text-xs font-black tracking-wide text-white shadow-md transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="w-full bg-[#0070ba] px-3 py-3 text-xs font-black uppercase tracking-[0.14em] text-white transition hover:bg-[#0082d9] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isBusy
-                    ? 'Redirigiendo a PayPal…'
+                    ? 'Redirigiendo a PayPal...'
                     : !token && mode === 'landing'
                       ? 'Entrar y Pagar con PayPal'
                       : !catalogLoaded || !catalog.configured
-                        ? 'PayPal pendiente de claves'
+                        ? 'Tienda en mantenimiento'
                         : 'Pagar con PayPal'}
                 </button>
               </div>
@@ -633,9 +624,9 @@ export default function PayPalStoreSection({
     return (
       <section
         id="tienda"
-        className="border-t border-sky-500/30 bg-gradient-to-b from-zinc-950 via-sky-950/15 to-zinc-950 py-16 backdrop-blur-md"
+        className="border-t border-zinc-800/80 bg-[#070709] py-20"
       >
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">{content}</div>
+        <div className="mx-auto max-w-7xl px-4 sm:px-8">{content}</div>
       </section>
     );
   }

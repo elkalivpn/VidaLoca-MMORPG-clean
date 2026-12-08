@@ -8,10 +8,33 @@
 
 html {
   scroll-behavior: smooth;
+  background-color: #070709;
 }
 
 body {
-  @apply bg-zinc-950 text-zinc-100 antialiased;
+  background-color: #070709;
+  color: #f4f4f5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Crisp dark scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #070709;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #f59e0b;
 }
 
 @keyframes kenburns {
@@ -19,15 +42,15 @@ body {
     transform: scale(1) translate3d(0, 0, 0);
   }
   50% {
-    transform: scale(1.08) translate3d(-1.2%, -0.8%, 0);
+    transform: scale(1.06) translate3d(-1%, -0.6%, 0);
   }
   100% {
-    transform: scale(1.03) translate3d(1%, -0.4%, 0);
+    transform: scale(1.02) translate3d(0.8%, -0.3%, 0);
   }
 }
 
 .animate-kenburns {
-  animation: kenburns 18s ease-in-out infinite alternate;
+  animation: kenburns 22s ease-in-out infinite alternate;
 }
 
 @keyframes modalFadeIn {
