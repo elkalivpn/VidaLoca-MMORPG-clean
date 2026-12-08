@@ -62,6 +62,12 @@ export const metadata: Metadata = {
     type: 'website',
     images: [
       {
+        url: '/images/vidaloca-logo.png',
+        width: 1024,
+        height: 1024,
+        alt: 'VidaLoca MMORPG (+18) — Portada Oficial',
+      },
+      {
         url: '/images/key-art-hero.png',
         width: 1920,
         height: 1080,
@@ -73,12 +79,6 @@ export const metadata: Metadata = {
         height: 630,
         alt: 'VidaLoca MMORPG (+18) — Madrid Gran Vía',
       },
-      {
-        url: '/images/marbella-banus.jpg',
-        width: 1200,
-        height: 630,
-        alt: 'VidaLoca MMORPG (+18) — Marbella Puerto Banús',
-      },
     ],
   },
   twitter: {
@@ -86,7 +86,7 @@ export const metadata: Metadata = {
     title: 'VidaLoca MMORPG (+18) — Mundo Abierto en España',
     description:
       'Mundo abierto en Madrid, Marbella, Barcelona y Valencia sobre Unreal Engine 5.5 para Windows, macOS y Android.',
-    images: ['/images/key-art-hero.png', '/images/madrid-hero.jpg'],
+    images: ['/images/vidaloca-logo.png', '/images/key-art-hero.png'],
   },
 };
 
@@ -101,7 +101,7 @@ const STRUCTURED_DATA = {
       description:
         'MMORPG de mundo abierto (+18) ambientado en ciudades españolas sobre Unreal Engine 5.5, con servidor autoritativo persistente, facciones, economía viva y soporte nativo de mandos.',
       url: SITE_URL,
-      image: `${SITE_URL}/images/key-art-hero.png`,
+      image: `${SITE_URL}/images/vidaloca-logo.png`,
       genre: ['MMORPG', 'Open World', 'Action', 'Roleplay', 'Racing'],
       gamePlatform: ['Windows', 'macOS', 'Android', 'Web Preview'],
       applicationCategory: 'Game',

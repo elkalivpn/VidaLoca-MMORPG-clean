@@ -18,17 +18,6 @@ type WorldCity = {
   description: string;
 };
 
-const HERO_SLIDES = [
-  {
-    src: '/images/key-art-hero.png',
-    alt: 'VidaLoca MMORPG — Key Art Oficial en España',
-  },
-  {
-    src: '/images/madrid-hero.jpg',
-    alt: 'VidaLoca MMORPG — Gran Vía de Madrid bajo lluvia nocturna',
-  },
-];
-
 const WORLD_CITIES: WorldCity[] = [
   {
     id: 'madrid',
@@ -132,7 +121,6 @@ const ENGINE_PILLARS = [
 
 export default function HomePage() {
   const { token, player, refreshPlayer } = useAuth();
-  const [heroIndex, setHeroIndex] = useState(0);
   const [selectedCityId, setSelectedCityId] = useState('madrid');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -148,13 +136,6 @@ export default function HomePage() {
 
   const activeCity =
     WORLD_CITIES.find((c) => c.id === selectedCityId) ?? WORLD_CITIES[0];
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setHeroIndex((prev) => (prev + 1) % HERO_SLIDES.length);
-    }, 7000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -344,72 +325,93 @@ export default function HomePage() {
       </header>
 
       <main>
-        {/* 1. FULL-BLEED CINEMATIC HERO */}
+        {/* 1. ATMOSPHERIC SPLIT-STAGE HERO — FLAMENCA & SPORTS CAR PORTADA */}
         <section
           id="inicio"
-          className="relative flex min-h-screen items-end overflow-hidden pt-20"
+          className="relative flex min-h-screen items-center overflow-hidden pt-20"
         >
-          {/* Full-bleed crossfading key art */}
+          {/* Ambient blurred backdrop from portada artwork */}
           <div aria-hidden="true" className="absolute inset-0 bg-[#070709]">
-            {HERO_SLIDES.map((slide, idx) => (
-              <img
-                key={slide.src}
-                src={slide.src}
-                alt={slide.alt}
-                className={`animate-kenburns absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-1000 ${
-                  idx === heroIndex ? 'opacity-100' : 'opacity-0'
-                }`}
-              />
-            ))}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#070709] via-[#070709]/45 to-[#070709]/60" />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#070709]/95 via-[#070709]/55 to-transparent" />
+            <img
+              src="/images/vidaloca-logo.png"
+              alt=""
+              className="h-full w-full scale-110 object-cover object-center opacity-35 blur-3xl"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#070709]/80 via-[#070709]/55 to-[#070709]" />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#070709] via-[#070709]/70 to-[#070709]/40" />
           </div>
 
-          <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-14 pt-24 sm:px-8 sm:pb-20">
-            <div className="max-w-3xl space-y-6">
-              <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-amber-400">
-                Unreal Engine 5.5 · Mundo Abierto +18 · España
-              </p>
+          <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-12 sm:px-8 sm:py-16">
+            <div className="grid items-center gap-10 lg:grid-cols-12">
+              <div className="order-2 space-y-6 lg:order-1 lg:col-span-6">
+                <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-amber-400">
+                  Unreal Engine 5.5 · Mundo Abierto +18 · España
+                </p>
 
-              <h1 className="font-display text-6xl uppercase leading-[0.88] tracking-wide text-white sm:text-8xl lg:text-[7.5rem]">
-                España es tuya
-              </h1>
+                <h1 className="font-display text-6xl uppercase leading-[0.88] tracking-wide text-white sm:text-8xl lg:text-[7.25rem]">
+                  España es tuya
+                </h1>
 
-              <p className="max-w-xl text-base leading-relaxed text-zinc-200 sm:text-lg">
-                Madrid, Marbella, Barcelona y Valencia en un mundo criminal
-                persistente. Facciones, conducción realista y economía viva en
-                un único servidor.
-              </p>
+                <p className="max-w-xl text-base leading-relaxed text-zinc-200 sm:text-lg">
+                  Madrid, Marbella, Barcelona y Valencia en un mundo criminal
+                  persistente. Facciones, conducción realista y economía viva en
+                  un único servidor.
+                </p>
 
-              <div className="flex flex-wrap items-center gap-4 pt-2">
-                <Link
-                  href="/download"
-                  className="bg-amber-500 px-8 py-4 text-xs font-black uppercase tracking-[0.22em] text-zinc-950 shadow-xl shadow-amber-500/20 transition hover:bg-amber-400"
-                >
-                  Descargar Cliente
-                </Link>
-
-                {token ? (
-                  <a
-                    href="#tienda"
-                    className="border border-white/25 bg-black/45 px-7 py-4 text-xs font-bold uppercase tracking-[0.22em] text-white backdrop-blur-md transition hover:border-amber-400 hover:bg-black/70"
+                <div className="flex flex-wrap items-center gap-4 pt-2">
+                  <Link
+                    href="/download"
+                    className="bg-amber-500 px-8 py-4 text-xs font-black uppercase tracking-[0.22em] text-zinc-950 shadow-xl shadow-amber-500/20 transition hover:bg-amber-400"
                   >
-                    Ver Tienda Oficial
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => openAuth('login')}
-                    className="border border-white/25 bg-black/45 px-7 py-4 text-xs font-bold uppercase tracking-[0.22em] text-white backdrop-blur-md transition hover:border-amber-400 hover:bg-black/70"
-                  >
-                    Cuenta / Acceso
-                  </button>
-                )}
+                    Descargar Cliente
+                  </Link>
+
+                  {token ? (
+                    <a
+                      href="#tienda"
+                      className="border border-white/25 bg-black/45 px-7 py-4 text-xs font-bold uppercase tracking-[0.22em] text-white backdrop-blur-md transition hover:border-amber-400 hover:bg-black/70"
+                    >
+                      Ver Tienda Oficial
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => openAuth('login')}
+                      className="border border-white/25 bg-black/45 px-7 py-4 text-xs font-bold uppercase tracking-[0.22em] text-white backdrop-blur-md transition hover:border-amber-400 hover:bg-black/70"
+                    >
+                      Cuenta / Acceso
+                    </button>
+                  )}
+                </div>
+
+                <div className="pt-4 text-[10px] font-bold uppercase tracking-[0.25em] text-zinc-400">
+                  Windows DX12 &nbsp;·&nbsp; macOS Metal &nbsp;·&nbsp; Android
+                  Vulkan &nbsp;·&nbsp; DualSense &amp; Xbox
+                </div>
               </div>
 
-              <div className="pt-6 text-[10px] font-bold uppercase tracking-[0.25em] text-zinc-400">
-                Windows DX12 &nbsp;·&nbsp; macOS Metal &nbsp;·&nbsp; Android
-                Vulkan &nbsp;·&nbsp; DualSense &amp; Xbox
+              <div className="order-1 lg:order-2 lg:col-span-6">
+                <div className="relative mx-auto aspect-square w-full max-w-[560px]">
+                  <div
+                    aria-hidden="true"
+                    className="absolute -inset-4 rounded-full bg-gradient-to-tr from-fuchsia-600/25 via-transparent to-amber-500/20 blur-3xl"
+                  />
+                  <div className="relative h-full w-full overflow-hidden border border-white/10 bg-[#070709] shadow-2xl shadow-black/90">
+                    <img
+                      src="/images/vidaloca-logo.png"
+                      alt="VidaLoca MMORPG — Portada oficial con deportivo y bailaora flamenca"
+                      className="h-full w-full object-contain"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0"
+                      style={{
+                        background:
+                          'radial-gradient(circle at center, transparent 58%, rgba(7, 7, 9, 0.85) 100%)',
+                      }}
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           </div>
