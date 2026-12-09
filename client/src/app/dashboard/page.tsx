@@ -10,7 +10,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!token) {
-      router.replace('/');
+      router.replace('/login?next=/play');
       return;
     }
     router.replace('/play');

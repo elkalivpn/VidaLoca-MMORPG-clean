@@ -12,13 +12,13 @@ TEMPLATE_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/infra/aws/ue5-gp
 
 usage() {
   cat <<EOF
-Usage: $(basename "$0") <deploy|status|start|stop|password|update-ip|destroy>
+Usage: $(basename "$0") <deploy|status|start|stop|password|update-ip|resize|destroy>
 
 Environment overrides:
   AWS_PROFILE    (default: vidaloca-aws)
   AWS_REGION     (default: eu-west-1)
   STACK_NAME     (default: vidaloca-ue5-workstation)
-  INSTANCE_TYPE  (default: g5.2xlarge | g6.2xlarge | g4dn.2xlarge)
+  INSTANCE_TYPE  (default: g5.2xlarge | c6i.4xlarge | m6i.4xlarge | c6i.2xlarge | g5.xlarge | g6.2xlarge | g4dn.2xlarge)
   VOLUME_GB      (default: 250)
   KEY_NAME       (default: vidaloca-ue5-gpu)
 EOF
@@ -195,6 +195,52 @@ case "$cmd" in
         ParameterKey=RepoUrl,UsePreviousValue=true
     aws cloudformation wait stack-update-complete --profile "$PROFILE" --region "$REGION" --stack-name "$STACK_NAME"
     echo "Updated AllowedIpCidr to $MY_CIDR."
+    ;;
+
+  resize)
+    require_aws_auth
+    NEW_TYPE="${2:-}"
+    case "$NEW_TYPE" in
+      c6i.4xlarge|m6i.4xlarge|c6i.2xlarge|g5.xlarge|g5.2xlarge|g6.2xlarge|g4dn.2xlarge) ;;
+      *)
+        echo "Usage: $(basename "$0") resize <c6i.4xlarge|m6i.4xlarge|c6i.2xlarge|g5.xlarge|g5.2xlarge|g6.2xlarge|g4dn.2xlarge>" >&2
+        exit 1
+        ;;
+    esac
+    INSTANCE_ID="$(get_stack_output InstanceId)"
+    STATE="$(aws ec2 describe-instances \
+      --profile "$PROFILE" \
+      --region "$REGION" \
+      --instance-ids "$INSTANCE_ID" \
+      --query 'Reservations[0].Instances[0].State.Name' \
+      --output text)"
+    if [[ "$STATE" == "running" ]]; then
+      echo "==> Stopping $INSTANCE_ID before resizing to $NEW_TYPE..."
+      aws ec2 stop-instances --profile "$PROFILE" --region "$REGION" --instance-ids "$INSTANCE_ID" >/dev/null
+      aws ec2 wait instance-stopped --profile "$PROFILE" --region "$REGION" --instance-ids "$INSTANCE_ID"
+    fi
+    echo "==> Updating CloudFormation stack $STACK_NAME InstanceType to $NEW_TYPE..."
+    aws cloudformation update-stack \
+      --profile "$PROFILE" \
+      --region "$REGION" \
+      --stack-name "$STACK_NAME" \
+      --use-previous-template \
+      --capabilities CAPABILITY_NAMED_IAM \
+      --parameters \
+        ParameterKey=VpcId,UsePreviousValue=true \
+        ParameterKey=SubnetId,UsePreviousValue=true \
+        ParameterKey=AllowedIpCidr,UsePreviousValue=true \
+        ParameterKey=InstanceType,ParameterValue="${NEW_TYPE}" \
+        ParameterKey=RootVolumeSizeGb,UsePreviousValue=true \
+        ParameterKey=KeyPairName,UsePreviousValue=true \
+        ParameterKey=WindowsAmiId,UsePreviousValue=true \
+        ParameterKey=RepoUrl,UsePreviousValue=true
+    aws cloudformation wait stack-update-complete --profile "$PROFILE" --region "$REGION" --stack-name "$STACK_NAME"
+    echo "==> Starting $INSTANCE_ID ($NEW_TYPE)..."
+    aws ec2 start-instances --profile "$PROFILE" --region "$REGION" --instance-ids "$INSTANCE_ID" >/dev/null
+    aws ec2 wait instance-running --profile "$PROFILE" --region "$REGION" --instance-ids "$INSTANCE_ID"
+    PUBLIC_IP="$(aws ec2 describe-instances --profile "$PROFILE" --region "$REGION" --instance-ids "$INSTANCE_ID" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)"
+    echo "Resized $INSTANCE_ID to $NEW_TYPE -> RDP ${PUBLIC_IP}:3389"
     ;;
 
   destroy)

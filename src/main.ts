@@ -38,7 +38,8 @@ async function bootstrap() {
       'http://localhost:3001',
     ]),
   );
-  const isProduction = configService.get<string>('NODE_ENV') === 'production';
+  const isProduction =
+    configService.get<string>('NODE_ENV') === 'production' || isProductionEnv;
 
   // Hardening: remove Express fingerprint & enforce strict security headers
   const expressApp = app.getHttpAdapter().getInstance() as express.Express;
@@ -150,6 +151,7 @@ async function bootstrap() {
   const nativeWsBridge = app.get(NativeWsBridge);
   nativeWsBridge.attach(app.getHttpServer() as http.Server);
 
+  app.enableShutdownHooks();
   await app.listen(port);
 
   const logger = new Logger('Bootstrap');

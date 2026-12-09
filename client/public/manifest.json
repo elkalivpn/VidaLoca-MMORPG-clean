@@ -2,9 +2,9 @@
   "name": "VidaLoca MMORPG (+18)",
   "short_name": "VidaLoca",
   "description": "MMORPG +18 de mundo abierto ambientado en las ciudades de España con conducción 3D, tiroteos, clubes nocturnos, casino clandestino, clanes y economía P2P.",
-  "start_url": "/play",
+  "start_url": "/",
   "display": "standalone",
-  "background_color": "#09090b",
+  "background_color": "#070709",
   "theme_color": "#f59e0b",
   "orientation": "any",
   "icons": [

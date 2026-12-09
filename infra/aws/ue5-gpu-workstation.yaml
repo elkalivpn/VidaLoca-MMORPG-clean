@@ -23,10 +23,14 @@ Parameters:
     Type: String
     Default: g5.2xlarge
     AllowedValues:
+      - c6i.4xlarge
+      - m6i.4xlarge
+      - c6i.2xlarge
+      - g5.xlarge
       - g5.2xlarge
       - g6.2xlarge
       - g4dn.2xlarge
-    Description: EC2 NVIDIA GPU instance family (g5.2xlarge = A10G 24 GB VRAM, 32 GB RAM).
+    Description: EC2 instance type (c6i.4xlarge for CPU builds, g5.xlarge/g5.2xlarge for A10G 24 GB VRAM GPU).
   RootVolumeSizeGb:
     Type: Number
     Default: 250
@@ -200,7 +204,9 @@ Resources:
             & $gitExe clone "${RepoUrl}" 'C:\VidaLoca\repo'
           }
 
-          Write-Host '=== Downloading AWS NVIDIA GRID Gaming Drivers ==='
+          Write-Host '=== Creating reusable NVIDIA GRID driver installer ==='
+          $nvidiaScript = @'
+          New-Item -ItemType Directory -Force -Path 'C:\NvidiaDriver' | Out-Null
           try {
             $objects = Get-S3Object -BucketName 'ec2-windows-nvidia-drivers' -KeyPrefix 'latest'
             foreach ($obj in $objects) {
@@ -216,6 +222,16 @@ Resources:
             }
           } catch {
             Write-Host "NVIDIA driver download warning: $_"
+          }
+          '@
+          Set-Content -Path 'C:\VidaLoca\install-nvidia-grid.ps1' -Value $nvidiaScript -Encoding UTF8
+
+          $hasNvidiaGpu = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA' }
+          if ($hasNvidiaGpu) {
+            Write-Host '=== NVIDIA GPU detected - installing AWS NVIDIA GRID Gaming Drivers ==='
+            & 'C:\VidaLoca\install-nvidia-grid.ps1'
+          } else {
+            Write-Host '=== No NVIDIA GPU attached (CPU build mode). Run C:\VidaLoca\install-nvidia-grid.ps1 after upgrading to g5.xlarge/g5.2xlarge ==='
           }
 
           Write-Host '=== Bootstrap finished. Open Epic Games Launcher to install Unreal Engine 5.5 ==='
