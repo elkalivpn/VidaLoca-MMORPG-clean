@@ -90,7 +90,7 @@ const CONFIGURED_API_BASE = (process.env.NEXT_PUBLIC_API_URL || '')
   .replace(/\/+$/, '')
   .replace(/\/api$/, '');
 const FALLBACK_MANIFEST_URL =
-  'https://vidaloca-mmorpg-clean-production.up.railway.app/api/client/manifest';
+  'https://vidaloca-backend.t6p16811x7vfm.eu-west-1.cs.amazonlightsail.com/api/client/manifest';
 
 export default function DownloadPortalPage() {
   const [manifest, setManifest] = useState<ClientManifest | null>(null);

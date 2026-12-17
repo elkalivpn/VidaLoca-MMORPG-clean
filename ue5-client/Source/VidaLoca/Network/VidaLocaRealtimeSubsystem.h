@@ -28,7 +28,7 @@ public:
 	virtual void Deinitialize() override;
 
 	UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Config")
-	FString WsNativeUrl = TEXT("wss://vidaloca-mmorpg-clean-production.up.railway.app/ws-native");
+	FString WsNativeUrl = TEXT("wss://vidaloca-backend.t6p16811x7vfm.eu-west-1.cs.amazonlightsail.com/ws-native");
 
 	UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Config")
 	float MoveSyncRateHz = 15.0f;

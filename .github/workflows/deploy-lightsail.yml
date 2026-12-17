@@ -240,8 +240,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "Checking ${LIGHTSAIL_URL}/api/health/live..."
-          curl -fsS "${LIGHTSAIL_URL}/api/health/live"
+          curl --retry 8 --retry-delay 5 --retry-all-errors -fsS "${LIGHTSAIL_URL}/api/health/live"
           echo ""
           echo "Checking ${LIGHTSAIL_URL}/api/health..."
-          curl -fsS "${LIGHTSAIL_URL}/api/health"
+          curl --retry 8 --retry-delay 5 --retry-all-errors -fsS "${LIGHTSAIL_URL}/api/health"
           echo ""

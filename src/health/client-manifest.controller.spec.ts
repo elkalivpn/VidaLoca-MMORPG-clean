@@ -2,17 +2,17 @@ import { ConfigService } from '@nestjs/config';
 import { ClientManifestController } from './client-manifest.controller';
 
 describe('ClientManifestController', () => {
-  it('returns default Railway UE5.5 manifest URLs when unset', () => {
+  it('returns default Lightsail UE5.5 manifest URLs when unset', () => {
     const controller = new ClientManifestController();
     const manifest = controller.getManifest();
 
     expect(manifest.engine).toBe('Unreal Engine 5.5');
     expect(manifest.ageRating).toBe('18+');
     expect(manifest.apiBaseUrl).toBe(
-      'https://vidaloca-mmorpg-clean-production.up.railway.app/api',
+      'https://vidaloca-backend.t6p16811x7vfm.eu-west-1.cs.amazonlightsail.com/api',
     );
     expect(manifest.wsNativeUrl).toBe(
-      'wss://vidaloca-mmorpg-clean-production.up.railway.app/ws-native',
+      'wss://vidaloca-backend.t6p16811x7vfm.eu-west-1.cs.amazonlightsail.com/ws-native',
     );
     expect(manifest.verticalSliceZone).toBe('madrid_centro');
     expect(manifest.verticalSlice.zoneId).toBe('madrid_centro');
