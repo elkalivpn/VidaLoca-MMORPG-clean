@@ -1,0 +1,247 @@
+name: Deploy Backend to AWS Lightsail
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'prisma/**'
+      - 'Dockerfile'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'prisma.config.ts'
+      - '.github/workflows/deploy-lightsail.yml'
+  workflow_dispatch:
+    inputs:
+      build_only:
+        description: 'Build and push Docker image to ECR without deploying to Lightsail'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: deploy-lightsail-prod
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: eu-west-1
+  ECR_REPOSITORY: vidaloca-backend
+  LIGHTSAIL_SERVICE: vidaloca-backend
+  CONTAINER_NAME: vidaloca-api
+  SSM_PREFIX: /vidaloca/prod
+
+jobs:
+  deploy:
+    name: Build & Deploy Backend (Lightsail)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::683829161177:role/VidaLocaGitHubLightsailDeployRole
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push linux/amd64 image to ECR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Skip deployment in build-only mode
+        if: ${{ inputs.build_only }}
+        run: |
+          echo "Build-only mode enabled: pushed ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}"
+
+      - name: Fetch Lightsail URL and SSM configuration
+        if: ${{ !inputs.build_only }}
+        id: lightsail-meta
+        run: |
+          set -euo pipefail
+          RAW_URL="$(aws lightsail get-container-services \
+            --region "${AWS_REGION}" \
+            --service-name "${LIGHTSAIL_SERVICE}" \
+            --query 'containerServices[0].url' \
+            --output text)"
+          LIGHTSAIL_URL="${RAW_URL%/}"
+          if [[ -z "${LIGHTSAIL_URL}" || "${LIGHTSAIL_URL}" == "None" ]]; then
+            echo "ERROR: Could not resolve Lightsail service URL for ${LIGHTSAIL_SERVICE}." >&2
+            exit 1
+          fi
+          echo "url=${LIGHTSAIL_URL}" >> "${GITHUB_OUTPUT}"
+
+      - name: Deploy container to Amazon Lightsail
+        if: ${{ !inputs.build_only }}
+        env:
+          IMAGE_URI: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+          LIGHTSAIL_URL: ${{ steps.lightsail-meta.outputs.url }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f containers.json endpoint.json ssm_params.json' EXIT
+
+          aws ssm get-parameters-by-path \
+            --region "${AWS_REGION}" \
+            --path "${SSM_PREFIX}" \
+            --with-decryption \
+            --recursive \
+            --output json > ssm_params.json
+
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          ssm_prefix = os.environ['SSM_PREFIX'].rstrip('/') + '/'
+          light_url = os.environ['LIGHTSAIL_URL'].rstrip('/')
+          image_uri = os.environ['IMAGE_URI']
+          container_name = os.environ['CONTAINER_NAME']
+
+          env_map = {
+              'NODE_ENV': 'production',
+              'PORT': '3000',
+              'ENABLE_SWAGGER': 'false',
+              'FRONTEND_URL': 'https://vidaloca.nexusaiholding.com',
+              'EMAIL_FROM': 'VidaLoca MMORPG <noreply_vidaloca@nexusaiholding.com>',
+              'API_PUBLIC_URL': light_url,
+          }
+
+          with open('ssm_params.json', 'r', encoding='utf-8') as f:
+              data = json.load(f)
+
+          loaded_keys = []
+          for param in data.get('Parameters', []):
+              name = param.get('Name', '')
+              if not name.startswith(ssm_prefix):
+                  continue
+              key = name[len(ssm_prefix):].strip()
+              if not key:
+                  continue
+              env_map[key] = param.get('Value', '')
+              loaded_keys.append(key)
+
+          missing = [k for k in ('DATABASE_URL', 'JWT_SECRET') if not env_map.get(k, '').strip()]
+          if missing:
+              print(
+                  f"ERROR: Missing required SSM parameters under {os.environ['SSM_PREFIX']}: {', '.join(missing)}. "
+                  "Run ./scripts/aws-lightsail-sync-env.sh .env.production first.",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          print(f"Prepared environment with {len(env_map)} variables ({len(loaded_keys)} loaded from SSM).")
+
+          containers = {
+              container_name: {
+                  'image': image_uri,
+                  'ports': {'3000': 'HTTP'},
+                  'environment': env_map,
+              }
+          }
+          endpoint = {
+              'containerName': container_name,
+              'containerPort': 3000,
+              'healthCheck': {
+                  'healthyThreshold': 2,
+                  'unhealthyThreshold': 5,
+                  'timeoutSeconds': 5,
+                  'intervalSeconds': 30,
+                  'path': '/api/health/live',
+                  'successCodes': '200-399',
+              },
+          }
+
+          with open('containers.json', 'w', encoding='utf-8') as f:
+              json.dump(containers, f)
+          with open('endpoint.json', 'w', encoding='utf-8') as f:
+              json.dump(endpoint, f)
+          PY
+
+          rm -f ssm_params.json
+
+          aws lightsail create-container-service-deployment \
+            --region "${AWS_REGION}" \
+            --service-name "${LIGHTSAIL_SERVICE}" \
+            --containers file://containers.json \
+            --public-endpoint file://endpoint.json >/dev/null
+
+          rm -f containers.json endpoint.json
+          echo "Triggered Lightsail deployment for ${IMAGE_URI}."
+
+      - name: Wait for Lightsail deployment to become ACTIVE
+        if: ${{ !inputs.build_only }}
+        env:
+          IMAGE_URI: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 40); do
+            STATUS_LINE="$(aws lightsail get-container-services \
+              --region "${AWS_REGION}" \
+              --service-name "${LIGHTSAIL_SERVICE}" \
+              --output json | python3 -c "
+          import json, os, sys
+          data = json.load(sys.stdin)['containerServices'][0]
+          cur = data.get('currentDeployment') or {}
+          nxt = data.get('nextDeployment') or {}
+          cur_state = cur.get('state', 'NONE')
+          cur_img = ((cur.get('containers') or {}).get(os.environ['CONTAINER_NAME']) or {}).get('image', '')
+          nxt_state = nxt.get('state', 'NONE')
+          svc_state = data.get('state', 'UNKNOWN')
+          print(f'{svc_state}|{cur_state}|{cur_img}|{nxt_state}')
+          ")"
+            IFS='|' read -r SVC_STATE CUR_STATE CUR_IMG NXT_STATE <<< "${STATUS_LINE}"
+            echo "Poll ${i}/40: service=${SVC_STATE}, current=${CUR_STATE}, next=${NXT_STATE}"
+
+            if [[ "${CUR_STATE}" == "ACTIVE" && "${CUR_IMG}" == "${IMAGE_URI}" && "${NXT_STATE}" == "NONE" ]]; then
+              echo "Lightsail deployment is ACTIVE with ${IMAGE_URI}."
+              exit 0
+            fi
+
+            if [[ "${NXT_STATE}" == "FAILED" ]]; then
+              echo "ERROR: Lightsail deployment failed. Recent container logs:" >&2
+              aws lightsail get-container-log \
+                --region "${AWS_REGION}" \
+                --service-name "${LIGHTSAIL_SERVICE}" \
+                --container-name "${CONTAINER_NAME}" \
+                --output text || true
+              exit 1
+            fi
+
+            sleep 15
+          done
+
+          echo "ERROR: Timed out waiting for Lightsail deployment to become ACTIVE." >&2
+          exit 1
+
+      - name: Verify live health endpoints
+        if: ${{ !inputs.build_only }}
+        env:
+          LIGHTSAIL_URL: ${{ steps.lightsail-meta.outputs.url }}
+        run: |
+          set -euo pipefail
+          echo "Checking ${LIGHTSAIL_URL}/api/health/live..."
+          curl -fsS "${LIGHTSAIL_URL}/api/health/live"
+          echo ""
+          echo "Checking ${LIGHTSAIL_URL}/api/health..."
+          curl -fsS "${LIGHTSAIL_URL}/api/health"
+          echo ""
