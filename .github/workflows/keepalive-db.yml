@@ -1,0 +1,27 @@
+name: Supabase DB Keep-Alive
+
+on:
+  schedule:
+    - cron: '0 9 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    name: Ping Lightsail /api/health
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verify backend and Supabase DB health
+        run: |
+          set -euo pipefail
+          curl --retry 5 --retry-delay 5 --retry-all-errors -fsS \
+            https://vidaloca-backend.t6p16811x7vfm.eu-west-1.cs.amazonlightsail.com/api/health \
+            | python3 -c "
+          import json, sys
+          payload = json.load(sys.stdin)
+          data = payload.get('data') or payload
+          status = data.get('status')
+          db = data.get('database')
+          print(f'status={status} database={db}')
+          assert status == 'healthy' and db == 'ok', f'Unexpected health payload: {payload}'
+          "
