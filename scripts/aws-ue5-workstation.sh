@@ -72,12 +72,14 @@ case "$cmd" in
       exit 1
     fi
 
-    SUBNET_ID="$(aws ec2 describe-subnets \
-      --profile "$PROFILE" \
-      --region "$REGION" \
-      --filters "Name=vpc-id,Values=$VPC_ID" "Name=map-public-ip-on-launch,Values=true" \
-      --query 'Subnets[0].SubnetId' \
-      --output text)"
+    if [[ -z "${SUBNET_ID:-}" ]]; then
+      SUBNET_ID="$(aws ec2 describe-subnets \
+        --profile "$PROFILE" \
+        --region "$REGION" \
+        --filters "Name=vpc-id,Values=$VPC_ID" "Name=map-public-ip-on-launch,Values=true" \
+        --query 'sort_by(Subnets, &AvailabilityZone)[0].SubnetId' \
+        --output text)"
+    fi
     if [[ -z "$SUBNET_ID" || "$SUBNET_ID" == "None" ]]; then
       echo "No public subnet found in VPC $VPC_ID ($REGION)." >&2
       exit 1
