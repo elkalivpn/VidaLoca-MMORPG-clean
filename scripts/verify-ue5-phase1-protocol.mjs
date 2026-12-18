@@ -10,7 +10,7 @@ import tls from 'node:tls';
 
 const BASE_URL = (
   process.env.BASE_URL ||
-  'https://vidaloca-mmorpg-clean-production.up.railway.app'
+  'https://vidaloca-api.nexusaiholding.com'
 ).replace(/\/+$/, '');
 const API_BASE = `${BASE_URL}/api`;
 const TIMEOUT_MS = Number(process.env.PROTOCOL_TIMEOUT_MS || 12000);
