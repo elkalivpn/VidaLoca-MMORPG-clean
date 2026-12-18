@@ -208,11 +208,11 @@ Resources:
           $nvidiaScript = @'
           New-Item -ItemType Directory -Force -Path 'C:\NvidiaDriver' | Out-Null
           try {
-            $objects = Get-S3Object -BucketName 'ec2-windows-nvidia-drivers' -KeyPrefix 'latest'
+            $objects = Get-S3Object -BucketName 'ec2-windows-nvidia-drivers' -KeyPrefix 'latest' -Region 'us-east-1'
             foreach ($obj in $objects) {
               if ($obj.Key -and -not $obj.Key.EndsWith('/')) {
                 $localPath = Join-Path 'C:\NvidiaDriver' (Split-Path $obj.Key -Leaf)
-                Read-S3Object -BucketName 'ec2-windows-nvidia-drivers' -Key $obj.Key -File $localPath | Out-Null
+                Read-S3Object -BucketName 'ec2-windows-nvidia-drivers' -Key $obj.Key -Region 'us-east-1' -File $localPath | Out-Null
               }
             }
             $setupExe = Get-ChildItem 'C:\NvidiaDriver' -Filter '*grid*.exe' | Select-Object -First 1
