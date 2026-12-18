@@ -226,7 +226,7 @@ Resources:
           '@
           Set-Content -Path 'C:\VidaLoca\install-nvidia-grid.ps1' -Value $nvidiaScript -Encoding UTF8
 
-          $hasNvidiaGpu = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA' }
+          $hasNvidiaGpu = Get-CimInstance Win32_PnPEntity | Where-Object { $_.PNPDeviceID -match 'VEN_10DE' }
           if ($hasNvidiaGpu) {
             Write-Host '=== NVIDIA GPU detected - installing AWS NVIDIA GRID Gaming Drivers ==='
             & 'C:\VidaLoca\install-nvidia-grid.ps1'
