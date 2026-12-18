@@ -238,6 +238,29 @@ Resources:
           Stop-Transcript
           </powershell>
 
+  IdleAutoStopAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Automatically stops the GPU workstation when idle so AWS credits are never burned overnight.
+        must: Trigger ec2:stop after 45 minutes (3 x 15-minute periods) below 5% CPU utilization.
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-idle-auto-stop'
+      AlarmDescription: Stop VidaLoca UE 5.5 GPU workstation after 45 minutes below 5 percent CPU
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Statistic: Average
+      Period: 900
+      EvaluationPeriods: 3
+      Threshold: 5
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: notBreaching
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref WorkstationInstance
+      AlarmActions:
+        - !Sub 'arn:aws:automate:${AWS::Region}:ec2:stop'
+
 Outputs:
   InstanceId:
     Description: EC2 Instance ID of the VidaLoca UE 5.5 GPU Workstation
