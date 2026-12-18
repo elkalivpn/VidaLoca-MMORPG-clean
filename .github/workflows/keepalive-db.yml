@@ -15,7 +15,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --retry 5 --retry-delay 5 --retry-all-errors -fsS \
-            https://vidaloca-backend.t6p16811x7vfm.eu-west-1.cs.amazonlightsail.com/api/health \
+            https://vidaloca-api.nexusaiholding.com/api/health \
             | python3 -c "
           import json, sys
           payload = json.load(sys.stdin)

@@ -15,7 +15,7 @@ export class ClientManifestController {
     const rawOrigin =
       apiUrl ||
       (railwayDomain ? `https://${railwayDomain}` : '') ||
-      'https://vidaloca-backend.t6p16811x7vfm.eu-west-1.cs.amazonlightsail.com';
+      'https://vidaloca-api.nexusaiholding.com';
     const origin = rawOrigin.replace(/\/+$/, '').replace(/\/api$/, '');
     const wsOrigin = origin.replace(/^http/, 'ws');
 

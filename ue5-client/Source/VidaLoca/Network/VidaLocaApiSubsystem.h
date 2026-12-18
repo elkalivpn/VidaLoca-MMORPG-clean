@@ -22,7 +22,7 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
 	UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Config")
-	FString ApiBaseUrl = TEXT("https://vidaloca-backend.t6p16811x7vfm.eu-west-1.cs.amazonlightsail.com/api");
+	FString ApiBaseUrl = TEXT("https://vidaloca-api.nexusaiholding.com/api");
 
 	UPROPERTY(BlueprintAssignable, Category = "VidaLoca|Events")
 	FOnVidaLocaAuthCompleted OnAuthCompleted;

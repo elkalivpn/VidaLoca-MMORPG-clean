@@ -9,10 +9,10 @@ describe('ClientManifestController', () => {
     expect(manifest.engine).toBe('Unreal Engine 5.5');
     expect(manifest.ageRating).toBe('18+');
     expect(manifest.apiBaseUrl).toBe(
-      'https://vidaloca-backend.t6p16811x7vfm.eu-west-1.cs.amazonlightsail.com/api',
+      'https://vidaloca-api.nexusaiholding.com/api',
     );
     expect(manifest.wsNativeUrl).toBe(
-      'wss://vidaloca-backend.t6p16811x7vfm.eu-west-1.cs.amazonlightsail.com/ws-native',
+      'wss://vidaloca-api.nexusaiholding.com/ws-native',
     );
     expect(manifest.verticalSliceZone).toBe('madrid_centro');
     expect(manifest.verticalSlice.zoneId).toBe('madrid_centro');

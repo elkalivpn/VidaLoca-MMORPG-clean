@@ -33,7 +33,7 @@ async function bootstrap() {
     new Set([
       ...allowedOriginsEnv,
       'https://vidaloca.nexusaiholding.com',
-      'https://api.vidaloca.nexusaiholding.com',
+      'https://vidaloca-api.nexusaiholding.com',
       'https://vidaloca-mmorpg.vercel.app',
       'http://localhost:3001',
     ]),
