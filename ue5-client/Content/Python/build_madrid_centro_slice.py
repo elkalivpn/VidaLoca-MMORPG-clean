@@ -37,6 +37,25 @@ STREET_LIGHTS = [
 ]
 
 
+def set_prop(obj, names: tuple, value) -> bool:
+    for name in names:
+        try:
+            obj.set_editor_property(name, value)
+            return True
+        except Exception:
+            continue
+    return False
+
+
+def linear_to_fcolor(color: unreal.LinearColor) -> unreal.Color:
+    return unreal.Color(
+        int(max(0.0, min(1.0, color.r)) * 255),
+        int(max(0.0, min(1.0, color.g)) * 255),
+        int(max(0.0, min(1.0, color.b)) * 255),
+        255,
+    )
+
+
 def ensure_level_loaded() -> None:
     if not unreal.EditorAssetLibrary.does_directory_exist(MAP_DIR):
         unreal.EditorAssetLibrary.make_directory(MAP_DIR)
@@ -121,8 +140,11 @@ def configure_nocturnal_lumen_rig() -> None:
     fog = spawn_actor(unreal.ExponentialHeightFog, "NocturnalRainFog", (0.0, 0.0, 200.0))
     if fog:
         fcomp = fog.get_editor_property("component")
-        fcomp.set_editor_property("volumetric_fog", True)
-        fcomp.set_editor_property("fog_density", 0.014)
+        if hasattr(fcomp, "set_volumetric_fog"):
+            fcomp.set_volumetric_fog(True)
+        else:
+            set_prop(fcomp, ("enable_volumetric_fog", "volumetric_fog"), True)
+        set_prop(fcomp, ("fog_density",), 0.014)
 
     ppv = spawn_actor(unreal.PostProcessVolume, "MadridLumenPostProcess", (0.0, 0.0, 200.0))
     if ppv:
@@ -137,10 +159,10 @@ def configure_gameplay_spawns_and_pois() -> None:
         for poi_id, display_label, action_id, loc, radius_cm in MADRID_POIS:
             poi = spawn_actor(poi_class, f"POI_{poi_id}", loc)
             if poi:
-                poi.set_editor_property("PoiId", poi_id)
-                poi.set_editor_property("DisplayLabel", display_label)
-                poi.set_editor_property("BackendActionId", action_id)
-                poi.set_editor_property("InteractionRadiusCm", radius_cm)
+                set_prop(poi, ("poi_id", "PoiId"), poi_id)
+                set_prop(poi, ("display_label", "DisplayLabel"), display_label)
+                set_prop(poi, ("backend_action_id", "BackendActionId"), action_id)
+                set_prop(poi, ("interaction_radius_cm", "InteractionRadiusCm"), radius_cm)
     else:
         unreal.log_warning("[VidaLoca] VidaLocaPoiActor C++ class not compiled yet; compile project and re-run.")
 
@@ -152,7 +174,7 @@ def spawn_volumetric_street_and_neon_lights() -> None:
             comp = light.get_editor_property("point_light_component")
             comp.set_editor_property("intensity", intensity)
             comp.set_editor_property("attenuation_radius", 1800.0)
-            comp.set_editor_property("light_color", color.to_fcolor(True))
+            comp.set_editor_property("light_color", linear_to_fcolor(color))
 
 
 def enable_nanite_on_imported_madrid_meshes() -> None:

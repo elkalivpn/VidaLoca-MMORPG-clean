@@ -97,7 +97,12 @@ def check_required_pois(required_pois: set) -> list:
         return sorted(required_pois)
     for actor in actor_subsys.get_all_level_actors():
         if actor.is_a(poi_class):
-            found.add(actor.get_editor_property("PoiId"))
+            for prop_name in ("poi_id", "PoiId"):
+                try:
+                    found.add(actor.get_editor_property(prop_name))
+                    break
+                except Exception:
+                    continue
     return sorted(required_pois - found)
 
 

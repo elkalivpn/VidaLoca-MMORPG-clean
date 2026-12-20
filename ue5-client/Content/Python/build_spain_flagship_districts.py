@@ -74,6 +74,25 @@ DISTRICTS = [
 ]
 
 
+def set_prop(obj, names: tuple, value) -> bool:
+    for name in names:
+        try:
+            obj.set_editor_property(name, value)
+            return True
+        except Exception:
+            continue
+    return False
+
+
+def linear_to_fcolor(color: unreal.LinearColor) -> unreal.Color:
+    return unreal.Color(
+        int(max(0.0, min(1.0, color.r)) * 255),
+        int(max(0.0, min(1.0, color.g)) * 255),
+        int(max(0.0, min(1.0, color.b)) * 255),
+        255,
+    )
+
+
 def spawn_if_missing(actor_class, label: str, loc: tuple, rot: tuple = (0.0, 0.0, 0.0)):
     editor_subsys = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     for actor in editor_subsys.get_all_level_actors():
@@ -152,8 +171,11 @@ def build_district(cfg: dict) -> None:
     fog = spawn_if_missing(unreal.ExponentialHeightFog, "DistrictAtmosphericFog", (0.0, 0.0, 200.0))
     if fog:
         fcomp = fog.get_editor_property("component")
-        fcomp.set_editor_property("volumetric_fog", True)
-        fcomp.set_editor_property("fog_density", cfg["fog_density"])
+        if hasattr(fcomp, "set_volumetric_fog"):
+            fcomp.set_volumetric_fog(True)
+        else:
+            set_prop(fcomp, ("enable_volumetric_fog", "volumetric_fog"), True)
+        set_prop(fcomp, ("fog_density",), cfg["fog_density"])
 
     ppv = spawn_if_missing(unreal.PostProcessVolume, "DistrictLumenPostProcess", (0.0, 0.0, 200.0))
     if ppv:
@@ -166,10 +188,10 @@ def build_district(cfg: dict) -> None:
         for poi_id, label, action_id, loc, radius_cm in cfg["pois"]:
             poi = spawn_if_missing(poi_class, f"POI_{poi_id}", loc)
             if poi:
-                poi.set_editor_property("PoiId", poi_id)
-                poi.set_editor_property("DisplayLabel", label)
-                poi.set_editor_property("BackendActionId", action_id)
-                poi.set_editor_property("InteractionRadiusCm", radius_cm)
+                set_prop(poi, ("poi_id", "PoiId"), poi_id)
+                set_prop(poi, ("display_label", "DisplayLabel"), label)
+                set_prop(poi, ("backend_action_id", "BackendActionId"), action_id)
+                set_prop(poi, ("interaction_radius_cm", "InteractionRadiusCm"), radius_cm)
 
     for label, loc, color, intensity in cfg["lights"]:
         light = spawn_if_missing(unreal.PointLight, label, loc)
@@ -177,7 +199,7 @@ def build_district(cfg: dict) -> None:
             comp = light.get_editor_property("point_light_component")
             comp.set_editor_property("intensity", intensity)
             comp.set_editor_property("attenuation_radius", 2000.0)
-            comp.set_editor_property("light_color", color.to_fcolor(True))
+            comp.set_editor_property("light_color", linear_to_fcolor(color))
 
     art_dir = cfg["art_dir"]
     if unreal.EditorAssetLibrary.does_directory_exist(art_dir):
