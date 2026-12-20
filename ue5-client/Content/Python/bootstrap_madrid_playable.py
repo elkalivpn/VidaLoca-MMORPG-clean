@@ -8,7 +8,8 @@ Executes in order:
   2. import_fab_and_metahuman_assets.py (Batch import from ImportStaging/ + auto Nanite)
   3. build_madrid_centro_slice.py       (L_MadridCentro_GranVia + Lumen + POIs)
   4. build_spain_flagship_districts.py  (Marbella, Barcelona, Ibiza flagship maps)
-  5. validate_phase1_qa_gate.py         (Full multi-district QA gate report)
+  5. setup_spain_cesium_hybrid.py       (Hybrid real-Spain Cesium 3D Tiles anchor)
+  6. validate_phase1_qa_gate.py         (Full multi-district QA gate report)
 """
 
 import os
@@ -20,6 +21,7 @@ SCRIPTS_ORDER = [
     "import_fab_and_metahuman_assets.py",
     "build_madrid_centro_slice.py",
     "build_spain_flagship_districts.py",
+    "setup_spain_cesium_hybrid.py",
     "validate_phase1_qa_gate.py",
 ]
 
@@ -60,7 +62,7 @@ def main() -> None:
             raise
 
     unreal.log(
-        "[VidaLoca Bootstrap] Bootstrap finished. Press Play (Alt+P) and press [F1] for instant +18 guest login to Railway /ws-native."
+        "[VidaLoca Bootstrap] Bootstrap finished. Press Play (Alt+P) and press [F1] for instant +18 guest login to AWS Lightsail /ws-native."
     )
 
 

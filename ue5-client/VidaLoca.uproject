@@ -34,6 +34,22 @@
     },
     {
       "Name": "MetaHuman",
+      "Enabled": false
+    },
+    {
+      "Name": "CesiumForUnreal",
+      "Enabled": true
+    },
+    {
+      "Name": "MovieRenderPipeline",
+      "Enabled": true
+    },
+    {
+      "Name": "LevelSequenceEditor",
+      "Enabled": true
+    },
+    {
+      "Name": "SequencerScripting",
       "Enabled": true
     },
     {

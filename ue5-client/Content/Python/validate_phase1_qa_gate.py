@@ -130,6 +130,21 @@ def check_required_assets() -> list:
     return missing
 
 
+def check_cesium_hybrid() -> list:
+    missing = []
+    actor_subsys = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    georef_class = unreal.load_class(None, "/Script/CesiumRuntime.CesiumGeoreference")
+    tileset_class = unreal.load_class(None, "/Script/CesiumRuntime.Cesium3DTileset")
+    if not georef_class or not tileset_class:
+        return ["CesiumRuntime_not_loaded"]
+    actors = actor_subsys.get_all_level_actors()
+    if not any(a.is_a(georef_class) for a in actors):
+        missing.append("CesiumGeoreference")
+    if not any(a.is_a(tileset_class) for a in actors):
+        missing.append("Cesium3DTileset")
+    return missing
+
+
 def validate_district(cfg: dict) -> dict:
     map_path = cfg["map_path"]
     if not unreal.EditorAssetLibrary.does_asset_exist(map_path):
@@ -155,6 +170,10 @@ def validate_district(cfg: dict) -> dict:
     non_nanite = check_nanite_meshes(cfg["art_dir"])
     if non_nanite:
         issues["non_nanite_meshes"] = non_nanite
+
+    cesium_missing = check_cesium_hybrid()
+    if cesium_missing:
+        issues["cesium_hybrid_missing"] = cesium_missing
 
     return issues
 
