@@ -25,16 +25,16 @@ void AVidaLocaNpcCharacter::BeginPlay()
 	CurrentHealth = MaxHealth;
 	bIsDead = false;
 	PatrolAnchor = GetActorLocation();
-	ConfigureRole(Role);
+	ConfigureRole(NpcRole);
 	PickNextPatrolGoal();
 }
 
 void AVidaLocaNpcCharacter::ConfigureRole(EVidaLocaNpcRole InRole)
 {
-	Role = InRole;
+	NpcRole = InRole;
 	Tags.Remove(TEXT("StreetTarget"));
 
-	if (Role == EVidaLocaNpcRole::Civilian)
+	if (NpcRole == EVidaLocaNpcRole::Civilian)
 	{
 		BehaviorState = EVidaLocaNpcBehavior::Patrol;
 		GetCharacterMovement()->MaxWalkSpeed = PatrolWalkSpeed;
@@ -42,9 +42,9 @@ void AVidaLocaNpcCharacter::ConfigureRole(EVidaLocaNpcRole InRole)
 	}
 
 	Tags.AddUnique(TEXT("StreetTarget"));
-	if (Role == EVidaLocaNpcRole::PoliceOfficer || Role == EVidaLocaNpcRole::SwatUnit)
+	if (NpcRole == EVidaLocaNpcRole::PoliceOfficer || NpcRole == EVidaLocaNpcRole::SwatUnit)
 	{
-		PursuitSprintSpeed = (Role == EVidaLocaNpcRole::SwatUnit) ? 530.0f : 475.0f;
+		PursuitSprintSpeed = (NpcRole == EVidaLocaNpcRole::SwatUnit) ? 530.0f : 475.0f;
 		BehaviorState = PursuitTarget.IsValid() ? EVidaLocaNpcBehavior::Pursue : EVidaLocaNpcBehavior::Patrol;
 	}
 	else
@@ -56,7 +56,7 @@ void AVidaLocaNpcCharacter::ConfigureRole(EVidaLocaNpcRole InRole)
 void AVidaLocaNpcCharacter::SetPursuitTarget(AActor* TargetActor)
 {
 	PursuitTarget = TargetActor;
-	if (Role != EVidaLocaNpcRole::Civilian && TargetActor)
+	if (NpcRole != EVidaLocaNpcRole::Civilian && TargetActor)
 	{
 		BehaviorState = EVidaLocaNpcBehavior::Pursue;
 	}
@@ -70,7 +70,7 @@ void AVidaLocaNpcCharacter::AlertGunshot(const FVector& ShotOriginCm, AActor* In
 	}
 
 	const float Dist = FVector::Dist(GetActorLocation(), ShotOriginCm);
-	if (Role == EVidaLocaNpcRole::Civilian && Dist < 2800.0f)
+	if (NpcRole == EVidaLocaNpcRole::Civilian && Dist < 2800.0f)
 	{
 		BehaviorState = EVidaLocaNpcBehavior::Flee;
 		FleeSource = ShotOriginCm;
@@ -79,7 +79,7 @@ void AVidaLocaNpcCharacter::AlertGunshot(const FVector& ShotOriginCm, AActor* In
 		return;
 	}
 
-	if (Role != EVidaLocaNpcRole::Civilian && Dist < 4500.0f)
+	if (NpcRole != EVidaLocaNpcRole::Civilian && Dist < 4500.0f)
 	{
 		AActor* ResolvedTarget = InstigatorActor;
 		if (!IsValid(ResolvedTarget))
@@ -134,7 +134,7 @@ void AVidaLocaNpcCharacter::ApplyLocalDamage(float DamageAmount, AActor* DamageC
 		return;
 	}
 
-	if (Role == EVidaLocaNpcRole::Civilian)
+	if (NpcRole == EVidaLocaNpcRole::Civilian)
 	{
 		AlertGunshot(DamageCauser ? DamageCauser->GetActorLocation() : GetActorLocation(), DamageCauser);
 	}

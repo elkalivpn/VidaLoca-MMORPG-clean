@@ -35,7 +35,7 @@ public:
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, class AController* EventInstigator, AActor* DamageCauser) override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|AI")
-	EVidaLocaNpcRole Role = EVidaLocaNpcRole::Civilian;
+	EVidaLocaNpcRole NpcRole = EVidaLocaNpcRole::Civilian;
 
 	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|AI")
 	EVidaLocaNpcBehavior BehaviorState = EVidaLocaNpcBehavior::Patrol;
