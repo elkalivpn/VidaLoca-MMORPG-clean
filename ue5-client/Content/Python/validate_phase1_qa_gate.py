@@ -89,6 +89,18 @@ def check_walkable_floor_collision() -> bool:
     return False
 
 
+def actor_is_class(actor, target_class) -> bool:
+    if not actor or not target_class:
+        return False
+    actor_cls = actor.get_class()
+    if actor_cls == target_class:
+        return True
+    try:
+        return bool(unreal.MathLibrary.class_is_child_of(actor_cls, target_class))
+    except Exception:
+        return False
+
+
 def check_required_pois(required_pois: set) -> list:
     found = set()
     actor_subsys = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -96,7 +108,7 @@ def check_required_pois(required_pois: set) -> list:
     if not poi_class:
         return sorted(required_pois)
     for actor in actor_subsys.get_all_level_actors():
-        if actor.is_a(poi_class):
+        if actor_is_class(actor, poi_class):
             for prop_name in ("poi_id", "PoiId"):
                 try:
                     found.add(actor.get_editor_property(prop_name))
@@ -143,9 +155,9 @@ def check_cesium_hybrid() -> list:
     if not georef_class or not tileset_class:
         return ["CesiumRuntime_not_loaded"]
     actors = actor_subsys.get_all_level_actors()
-    if not any(a.is_a(georef_class) for a in actors):
+    if not any(actor_is_class(a, georef_class) for a in actors):
         missing.append("CesiumGeoreference")
-    if not any(a.is_a(tileset_class) for a in actors):
+    if not any(actor_is_class(a, tileset_class) for a in actors):
         missing.append("Cesium3DTileset")
     return missing
 
