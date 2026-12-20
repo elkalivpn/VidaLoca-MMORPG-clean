@@ -15,3 +15,5 @@ Saved/
 Content/Marketplace/
 Content/Megascans/
 Content/MetaHumans/
+__pycache__/
+*.pyc
