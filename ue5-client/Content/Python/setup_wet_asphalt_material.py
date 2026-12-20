@@ -113,7 +113,15 @@ def create_wet_asphalt_master_material() -> unreal.Material:
     mel.connect_material_property(clear_coat_rough, "", unreal.MaterialProperty.MP_CUSTOM_DATA1)
 
     mel.layout_material_expressions(mat)
-    mel.recompile_material(mat)
+    try:
+        mel.recompile_material(mat)
+    except RuntimeError as exc:
+        if "no renderer" in str(exc).lower():
+            unreal.log_warning(
+                "[VidaLoca] Skipping offline shader compile (no renderer); material graph saved and will compile on first GPU open."
+            )
+        else:
+            raise
     unreal.EditorAssetLibrary.save_loaded_asset(mat)
     unreal.log(f"[VidaLoca] Master wet asphalt material ready: {master_path}")
     return mat
