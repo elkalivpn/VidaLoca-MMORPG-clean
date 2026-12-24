@@ -3,18 +3,13 @@
 import {
   useCallback,
   useEffect,
-  useRef,
   useState,
   type MutableRefObject,
 } from 'react';
+import Link from 'next/link';
 import { api } from '@/lib/api';
 import { CITIES } from '@/data/cities';
 import { useAuthStore } from '@/store/auth';
-import { resolvePlayerAppearance3D } from '@/lib/appearance3d';
-import District3D, {
-  type ActiveMission3D,
-  type CombatHitResult,
-} from '@/components/District3D';
 import type {
   CombatDamagedEvent,
   PlayerMovePayload,
@@ -89,29 +84,8 @@ export interface StreetPlayProps {
   ) => () => void;
 }
 
-export default function StreetPlay({
-  onChanged,
-  remotePlayersRef,
-  remoteShotsRef,
-  onSubscribeCombatShot,
-  onSubscribeCombatDamaged,
-  emitMove,
-  connected = false,
-  localPlayerId,
-  onNavigateTab,
-  isPassive,
-  onTogglePassive,
-  activeEmotesRef,
-  onSendEmote,
-  onSendVoiceSignal,
-  onSubscribeVoiceSignal,
-}: StreetPlayProps) {
+export default function StreetPlay({ onChanged }: StreetPlayProps) {
   const refreshPlayer = useAuthStore((s) => s.refreshPlayer);
-  const authPlayer = useAuthStore((s) => s.player);
-  const fallbackRemoteRef = useRef<Map<string, SpatialPlayer>>(new Map());
-  const noopEmitMove = useCallback(() => {}, []);
-
-  const [viewMode, setViewMode] = useState<'3d' | 'classic'>('3d');
   const [state, setState] = useState<StreetState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -167,71 +141,6 @@ export default function StreetPlay({
     }
   };
 
-  const handleAdvanceMission = useCallback(
-    async (missionId: string, approach?: string) => {
-      try {
-        await api.advanceMission(missionId, approach);
-        setLog((prev) =>
-          ['🎯 Objetivo GPS de misión completado en la calle.', ...prev].slice(
-            0,
-            12,
-          ),
-        );
-        await Promise.all([load(), refreshPlayer()]);
-        onChanged?.();
-      } catch (e: unknown) {
-        const msg =
-          e instanceof Error ? e.message : 'No se pudo avanzar la misión';
-        setLog((prev) => [msg, ...prev].slice(0, 12));
-      }
-    },
-    [load, onChanged, refreshPlayer],
-  );
-
-  const handleCombatHit = useCallback(
-    async (
-      targetType: 'THUG' | 'ENFORCER' | 'RIVAL_CAR',
-      weaponUsed?: string,
-    ): Promise<CombatHitResult | void> => {
-      try {
-        const res = await api.worldCombat({ targetType, weaponUsed });
-        if (res.narrative) {
-          setLog((prev) => [res.narrative, ...prev].slice(0, 12));
-        }
-        setState((prev) =>
-          prev
-            ? {
-                ...prev,
-                player: {
-                  ...prev.player,
-                  euros: res.player.euros,
-                  xp: res.player.xp,
-                  level: res.player.level,
-                  heat: res.player.heat,
-                  reputation: res.player.reputation,
-                },
-              }
-            : prev,
-        );
-        await refreshPlayer();
-        onChanged?.();
-        return {
-          won: res.won,
-          eurosDelta: res.eurosDelta,
-          xpDelta: res.xpDelta,
-          heatDelta: res.heatDelta,
-          damageTaken: res.damageTaken,
-          narrative: res.narrative,
-        };
-      } catch (e: unknown) {
-        const msg =
-          e instanceof Error ? e.message : 'No se pudo registrar el combate';
-        setLog((prev) => [msg, ...prev].slice(0, 12));
-      }
-    },
-    [onChanged, refreshPlayer],
-  );
-
   if (loading && !state) {
     return (
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6 text-zinc-500 animate-pulse">
@@ -259,85 +168,26 @@ export default function StreetPlay({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-zinc-200">
-            {city?.name || player.locationId}
-          </span>
-          <span className="text-[11px] text-zinc-500">
-            · {VIBE_LABEL[zone.vibe] || zone.vibe}
-          </span>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-gradient-to-r from-amber-950/35 via-zinc-900/90 to-zinc-950 px-4 py-3">
+        <div className="space-y-0.5">
+          <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-amber-400">
+            Cliente Nativo Ultra HD · PC y Móvil
+          </p>
+          <p className="text-xs text-zinc-200">
+            Gráficos Ultra HD 4K en el Cliente Nativo Unreal Engine 5.8 + España
+            Real (PC / Móvil). Retiramos el visor WebGL low-poly del navegador
+            para centrar el juego 3D en UE 5.8.
+          </p>
         </div>
-        <div className="flex items-center gap-1 rounded-lg bg-zinc-950 p-1 border border-zinc-800">
-          <button
-            type="button"
-            onClick={() => setViewMode('3d')}
-            className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
-              viewMode === '3d'
-                ? 'bg-amber-500 text-zinc-950'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            Modo 3D en Vivo
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('classic')}
-            className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
-              viewMode === 'classic'
-                ? 'bg-amber-500 text-zinc-950'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            Vista Clásica / Movidas
-          </button>
-        </div>
+        <Link
+          href="/download"
+          className="shrink-0 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-zinc-950 transition hover:bg-amber-400"
+        >
+          Descargar Cliente UE 5.8
+        </Link>
       </div>
 
-      {viewMode === '3d' ? (
-        <>
-          <District3D
-            zoneName={city?.name || player.locationId}
-            vibe={zone.vibe}
-            player={{
-              ...player,
-              id: authPlayer?.id,
-              appearance: resolvePlayerAppearance3D(authPlayer),
-            }}
-            localPlayerId={localPlayerId ?? authPlayer?.id}
-            actions={zone.actions || []}
-            remotePlayersRef={remotePlayersRef ?? fallbackRemoteRef}
-            remoteShotsRef={remoteShotsRef}
-            onSubscribeCombatShot={onSubscribeCombatShot}
-            onSubscribeCombatDamaged={onSubscribeCombatDamaged}
-            onRefreshPlayer={() => {
-              void refreshPlayer();
-              void load();
-              onChanged?.();
-            }}
-            onChanged={onChanged}
-            emitMove={emitMove ?? noopEmitMove}
-            connected={connected}
-            busy={busy}
-            lastNarrative={log[0]}
-            onAction={act}
-            onSetLifestyle={setLife}
-            onCombatHit={handleCombatHit}
-            onSwitchClassic={() => setViewMode('classic')}
-            onNavigateTab={onNavigateTab}
-            activeMissions={activeMissions as ActiveMission3D[]}
-            onAdvanceMission={handleAdvanceMission}
-            isPassive={isPassive}
-            onTogglePassive={onTogglePassive}
-            activeEmotesRef={activeEmotesRef}
-            onSendEmote={onSendEmote}
-            onSendVoiceSignal={onSendVoiceSignal}
-            onSubscribeVoiceSignal={onSubscribeVoiceSignal}
-          />
-          {error && <p className="text-sm text-red-400">{error}</p>}
-        </>
-      ) : (
-        <>
+      <>
           <div className="relative overflow-hidden rounded-xl border border-amber-900/30 bg-zinc-900/80 p-5">
             <div className="absolute inset-0 bg-gradient-to-br from-amber-950/40 via-transparent to-zinc-950 pointer-events-none" />
             <div className="relative">
@@ -452,7 +302,6 @@ export default function StreetPlay({
             </div>
           )}
         </>
-      )}
     </div>
   );
 }

@@ -167,7 +167,7 @@ export default function InGamePhone({
         type="button"
         onClick={onToggle}
         title="Abrir Smartphone VidaOS [Tab]"
-        className={`fixed bottom-16 md:bottom-5 right-4 z-40 flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-bold shadow-2xl backdrop-blur-md transition ${
+        className={`fixed bottom-20 right-4 z-40 flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-bold shadow-2xl backdrop-blur-md transition ${
           open
             ? 'border-amber-400 bg-amber-500 text-zinc-950'
             : 'border-zinc-700/90 bg-zinc-950/90 text-zinc-100 hover:border-amber-400/70 hover:text-amber-300'

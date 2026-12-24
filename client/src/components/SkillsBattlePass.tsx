@@ -21,6 +21,7 @@ export default function SkillsBattlePass() {
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [myAchievements, setMyAchievements] = useState<PlayerAchievement[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
   const [trainCooldownSec, setTrainCooldownSec] = useState(() => {
     if (typeof window === 'undefined') return 0;
@@ -53,12 +54,15 @@ export default function SkillsBattlePass() {
   }, [trainCooldownSec]);
 
   const load = useCallback(async () => {
-    if (!token) return;
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     try {
       const [allSkills, playerSkills, battlePass, allAch, playerAch] =
         await Promise.all([
-          api.skills() as Promise<Skill[]>,
-          api.mySkills() as Promise<PlayerSkill[]>,
+          api.skills().catch(() => []) as Promise<Skill[]>,
+          api.mySkills().catch(() => []) as Promise<PlayerSkill[]>,
           api
             .myBattlePass()
             .catch(() => null) as Promise<BattlePassProgress | null>,
@@ -72,6 +76,8 @@ export default function SkillsBattlePass() {
       setMyAchievements(Array.isArray(playerAch) ? playerAch : []);
     } catch {
       /* ignore */
+    } finally {
+      setLoading(false);
     }
   }, [token]);
 
@@ -346,6 +352,10 @@ export default function SkillsBattlePass() {
               )}
             </div>
           </div>
+        ) : loading ? (
+          <p className="text-sm text-zinc-400 mt-2 animate-pulse">
+            Cargando Temporada 1...
+          </p>
         ) : (
           <p className="text-sm text-zinc-500 mt-2">Sin temporada activa</p>
         )}

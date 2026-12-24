@@ -48,7 +48,7 @@ const TUTORIAL_KEY = 'vidaloca_tutorial_dismissed';
 export default function PlayPage() {
   const router = useRouter();
   const { token, player, loading, error, refreshPlayer, logout } = useAuth();
-  const [tab, setTab] = useState<Tab>('calle');
+  const [tab, setTab] = useState<Tab>('historia');
   const [marketSubtab, setMarketSubtab] = useState<'p2p' | 'vip' | 'paypal'>(
     'p2p',
   );
@@ -243,8 +243,8 @@ export default function PlayPage() {
   };
 
   const tabs: { id: Tab; label: string }[] = [
-    { id: 'calle', label: 'Calle' },
     { id: 'historia', label: '📖 Historia +18' },
+    { id: 'calle', label: 'Operaciones' },
     { id: 'mapa', label: 'Mapa' },
     { id: 'casino', label: '🎰 Casino +18' },
     { id: 'diario', label: 'Diario / Top' },
@@ -260,7 +260,8 @@ export default function PlayPage() {
   ];
 
   const isGuest = Boolean(player.user?.isGuest);
-  const currentTabLabel = tabs.find((t) => t.id === tab)?.label ?? 'Calle';
+  const currentTabLabel =
+    tabs.find((t) => t.id === tab)?.label ?? '📖 Historia +18';
 
   return (
     <div className="min-h-screen flex flex-col bg-zinc-950 text-zinc-100">
@@ -398,10 +399,10 @@ export default function PlayPage() {
             </button>
             <button
               type="button"
-              onClick={() => setTab('calle')}
+              onClick={() => setTab('historia')}
               className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 hover:border-zinc-500"
             >
-              2. Haz una acción en la Calle 3D
+              2. Toma tu primera decisión en Historia +18
             </button>
             <button
               type="button"
