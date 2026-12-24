@@ -23,7 +23,7 @@ export class CreatePokerTournamentDto {
   name?: string;
 
   @IsInt()
-  @Min(50)
+  @Min(0)
   @Max(10000)
   buyInVidaCoins: number;
 

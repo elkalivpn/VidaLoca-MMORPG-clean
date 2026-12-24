@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import AgeGateModal from '@/components/AgeGateModal';
 import AuthModal from '@/components/AuthModal';
 import PayPalStoreSection from '@/components/PayPalStoreSection';
@@ -50,14 +51,14 @@ const WORLD_CITIES: WorldCity[] = [
       'Emboscadas callejeras en callejones históricos y fugas a alta velocidad esquivando bloqueos tácticos.',
   },
   {
-    id: 'valencia',
-    tab: 'Valencia',
-    title: 'Valencia · Puerto y Artes',
-    district: 'Ciudad de las Artes · Dársena de Carga',
-    tag: 'Logística & Aire',
-    image: '/images/valencia-fleet.jpg',
+    id: 'ibiza',
+    tab: 'Ibiza',
+    title: 'Ibiza · Marina Botafoch',
+    district: 'Dalt Vila · Clubes VIP',
+    tag: 'Baleares · +18',
+    image: '/images/marbella-banus.jpg',
     description:
-      'Convoyes portuarios, flotas de transporte y extracciones aéreas al caer la tarde sobre el Levante.',
+      'Superclubes frente al Mediterráneo, operaciones nocturnas de alto voltaje y control de la isla tras el atardecer.',
   },
 ];
 
@@ -120,7 +121,9 @@ const ENGINE_PILLARS = [
 ];
 
 export default function HomePage() {
+  const router = useRouter();
   const { token, player, refreshPlayer } = useAuth();
+  const [mounted, setMounted] = useState(false);
   const [selectedCityId, setSelectedCityId] = useState('madrid');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -136,6 +139,12 @@ export default function HomePage() {
 
   const activeCity =
     WORLD_CITIES.find((c) => c.id === selectedCityId) ?? WORLD_CITIES[0];
+  const hasSession = mounted && Boolean(token);
+  const sessionPlayer = mounted ? player : null;
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -174,11 +183,14 @@ export default function HomePage() {
 
   function handleAuthSuccess() {
     setAuthModalOpen(false);
+    const hadPendingProduct = Boolean(pendingProductNotice);
     setPendingProductNotice('');
     void refreshPlayer();
-    if (typeof window !== 'undefined' && pendingProductNotice) {
+    if (typeof window !== 'undefined' && hadPendingProduct) {
       document.getElementById('tienda')?.scrollIntoView({ behavior: 'smooth' });
+      return;
     }
+    router.push('/play');
   }
 
   return (
@@ -201,12 +213,12 @@ export default function HomePage() {
       {/* FLOATING AAA NAVBAR */}
       <header className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-[#070709]/70 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-8">
-          <div className="flex items-center gap-3">
-            <a href="#inicio" className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3">
+            <a href="#inicio" className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
               <img
                 src="/images/vidaloca-logo.png"
                 alt="VidaLoca MMORPG"
-                className="h-9 w-9 border border-amber-500/40 object-cover"
+                className="h-9 w-9 shrink-0 border border-amber-500/40 object-cover"
               />
               <span className="font-display text-2xl tracking-[0.22em] text-white">
                 VIDALOCA
@@ -217,44 +229,44 @@ export default function HomePage() {
               type="button"
               onClick={() => setAgeModalOpen(true)}
               title="Clasificación +18"
-              className="border border-rose-500/60 bg-rose-600/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-widest text-rose-300 transition hover:bg-rose-600/35"
+              className="shrink-0 whitespace-nowrap border border-rose-500/60 bg-rose-600/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-widest text-rose-300 transition hover:bg-rose-600/35"
             >
               {ageVerified ? '+18 OK' : '+18'}
             </button>
           </div>
 
-          <nav className="hidden items-center gap-8 text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-300 md:flex">
-            <a href="#mundo" className="transition hover:text-white">
+          <nav className="hidden items-center gap-7 text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-300 lg:flex">
+            <a href="#mundo" className="whitespace-nowrap transition hover:text-white">
               El Mundo
             </a>
-            <a href="#facciones" className="transition hover:text-white">
+            <a href="#facciones" className="whitespace-nowrap transition hover:text-white">
               Facciones
             </a>
-            <a href="#motor" className="transition hover:text-white">
+            <a href="#motor" className="whitespace-nowrap transition hover:text-white">
               Motor
             </a>
-            <a href="#tienda" className="transition hover:text-amber-300">
+            <a href="#tienda" className="whitespace-nowrap transition hover:text-amber-300">
               Tienda
             </a>
-            <Link href="/download" className="transition hover:text-white">
+            <Link href="/download" className="whitespace-nowrap transition hover:text-white">
               Descargar
             </Link>
           </nav>
 
-          <div className="flex items-center gap-3">
-            {token && player ? (
-              <a
-                href="#tienda"
-                className="hidden items-center gap-2 border border-zinc-700 bg-zinc-900/90 px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-zinc-200 transition hover:border-amber-400 sm:inline-flex"
+          <div className="flex shrink-0 items-center gap-2.5">
+            {hasSession && sessionPlayer ? (
+              <Link
+                href="/play"
+                className="hidden shrink-0 items-center gap-2 whitespace-nowrap border border-zinc-700 bg-zinc-900/90 px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-zinc-200 transition hover:border-amber-400 sm:inline-flex"
               >
-                <span>{player.displayName}</span>
-                <span className="text-amber-400">{player.vidaCoins} VC</span>
-              </a>
+                <span>{sessionPlayer.displayName}</span>
+                <span className="text-amber-400">{sessionPlayer.vidaCoins} VC</span>
+              </Link>
             ) : (
               <button
                 type="button"
                 onClick={() => openAuth('login')}
-                className="hidden border border-zinc-700/80 bg-zinc-950/60 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.18em] text-zinc-200 transition hover:border-amber-400 hover:text-white sm:inline-flex"
+                className="hidden shrink-0 whitespace-nowrap border border-zinc-700/80 bg-zinc-950/60 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.18em] text-zinc-200 transition hover:border-amber-400 hover:text-white sm:inline-flex"
               >
                 Entrar
               </button>
@@ -262,7 +274,7 @@ export default function HomePage() {
 
             <Link
               href="/download"
-              className="bg-amber-500 px-5 py-2 text-[11px] font-black uppercase tracking-[0.2em] text-zinc-950 transition hover:bg-amber-400"
+              className="shrink-0 whitespace-nowrap bg-amber-500 px-4 py-2 text-[11px] font-black uppercase tracking-[0.18em] text-zinc-950 transition hover:bg-amber-400 sm:px-5"
             >
               Descargar
             </Link>
@@ -272,7 +284,7 @@ export default function HomePage() {
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-expanded={mobileMenuOpen}
               aria-label="Abrir menú"
-              className="border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-bold uppercase tracking-wider text-zinc-200 md:hidden"
+              className="shrink-0 whitespace-nowrap border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-bold uppercase tracking-wider text-zinc-200 lg:hidden"
             >
               {mobileMenuOpen ? 'Cerrar' : 'Menú'}
             </button>
@@ -280,7 +292,7 @@ export default function HomePage() {
         </div>
 
         {mobileMenuOpen && (
-          <div className="border-t border-zinc-800 bg-[#070709]/95 px-4 py-4 md:hidden">
+          <div className="border-t border-zinc-800 bg-[#070709]/95 px-4 py-4 lg:hidden">
             <nav className="grid grid-cols-2 gap-2 text-xs font-bold uppercase tracking-wider">
               <a
                 href="#mundo"
@@ -315,8 +327,8 @@ export default function HomePage() {
                 onClick={() => openAuth('login')}
                 className="col-span-2 border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-left text-zinc-200"
               >
-                {token && player
-                  ? `${player.displayName} (${player.vidaCoins} VC)`
+                {hasSession && sessionPlayer
+                  ? `${sessionPlayer.displayName} (${sessionPlayer.vidaCoins} VC)`
                   : 'Cuenta / Iniciar Sesión'}
               </button>
             </nav>
@@ -374,7 +386,7 @@ export default function HomePage() {
           <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-14 pt-28 sm:px-8 sm:pb-20">
             <div className="max-w-2xl space-y-6">
               <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-amber-400">
-                Unreal Engine 5.5 · Mundo Abierto +18 · España
+                Unreal Engine 5.8 · Mundo Abierto +18 · España
               </p>
 
               <h1 className="font-display text-6xl uppercase leading-[0.88] tracking-wide text-white sm:text-8xl lg:text-[7.25rem]">
@@ -382,35 +394,35 @@ export default function HomePage() {
               </h1>
 
               <p className="max-w-xl text-base leading-relaxed text-zinc-200 sm:text-lg">
-                Madrid, Marbella, Barcelona y Valencia en un mundo criminal
+                Madrid, Marbella, Barcelona e Ibiza en un mundo criminal
                 persistente. Facciones, conducción realista y economía viva en un
                 único servidor.
               </p>
 
               <div className="flex flex-wrap items-center gap-4 pt-2">
-                <Link
-                  href="/download"
-                  className="bg-amber-500 px-8 py-4 text-xs font-black uppercase tracking-[0.22em] text-zinc-950 shadow-xl shadow-amber-500/20 transition hover:bg-amber-400"
-                >
-                  Descargar Cliente
-                </Link>
-
-                {token ? (
-                  <a
-                    href="#tienda"
-                    className="border border-white/25 bg-black/45 px-7 py-4 text-xs font-bold uppercase tracking-[0.22em] text-white backdrop-blur-md transition hover:border-amber-400 hover:bg-black/70"
+                {hasSession ? (
+                  <Link
+                    href="/play"
+                    className="bg-amber-500 px-8 py-4 text-xs font-black uppercase tracking-[0.22em] text-zinc-950 shadow-xl shadow-amber-500/20 transition hover:bg-amber-400"
                   >
-                    Ver Tienda Oficial
-                  </a>
+                    Jugar Ahora (Web)
+                  </Link>
                 ) : (
                   <button
                     type="button"
                     onClick={() => openAuth('login')}
-                    className="border border-white/25 bg-black/45 px-7 py-4 text-xs font-bold uppercase tracking-[0.22em] text-white backdrop-blur-md transition hover:border-amber-400 hover:bg-black/70"
+                    className="bg-amber-500 px-8 py-4 text-xs font-black uppercase tracking-[0.22em] text-zinc-950 shadow-xl shadow-amber-500/20 transition hover:bg-amber-400"
                   >
-                    Cuenta / Acceso
+                    Jugar Ahora (Web)
                   </button>
                 )}
+
+                <Link
+                  href="/download"
+                  className="border border-white/25 bg-black/45 px-7 py-4 text-xs font-bold uppercase tracking-[0.22em] text-white backdrop-blur-md transition hover:border-amber-400 hover:bg-black/70"
+                >
+                  Descargar Cliente
+                </Link>
               </div>
 
               <div className="pt-4 text-[10px] font-bold uppercase tracking-[0.25em] text-zinc-400">
@@ -552,7 +564,7 @@ export default function HomePage() {
                   Arquitectura Nativa
                 </p>
                 <h2 className="mt-1 font-display text-4xl uppercase tracking-wide text-white sm:text-6xl">
-                  Construido Sobre Unreal Engine 5.5
+                  Construido Sobre Unreal Engine 5.8
                 </h2>
               </div>
               <Link
@@ -611,7 +623,7 @@ export default function HomePage() {
               </h2>
               <p className="max-w-xl text-sm text-zinc-300">
                 Prepara tu cuenta oficial, descarga el cliente nativo Unreal
-                Engine 5.5 y entra en Madrid Gran Vía.
+                Engine 5.8 y entra en Madrid Gran Vía.
               </p>
             </div>
 
@@ -620,7 +632,7 @@ export default function HomePage() {
                 href="/download"
                 className="bg-amber-500 px-8 py-4 text-xs font-black uppercase tracking-[0.22em] text-zinc-950 transition hover:bg-amber-400"
               >
-                Descargar Cliente UE 5.5
+                Descargar Cliente UE 5.8
               </Link>
               <Link
                 href="/login"

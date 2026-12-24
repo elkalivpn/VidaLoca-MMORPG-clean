@@ -24,6 +24,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       const exceptionResponse = exception.getResponse();
+      const defaultReason =
+        HttpStatus[status]
+          ?.toLowerCase()
+          .split('_')
+          .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+          .join(' ') || 'Http Exception';
+      error = defaultReason;
 
       if (typeof exceptionResponse === 'string') {
         message = exceptionResponse;
@@ -36,7 +43,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
           error?: string;
         };
         message = res.message || message;
-        error = res.error || error;
+        error = res.error || defaultReason;
       }
     } else if (exception instanceof Error) {
       message = exception.message;

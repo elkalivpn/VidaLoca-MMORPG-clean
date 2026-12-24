@@ -294,7 +294,7 @@ export default function PokerTournamentPanel() {
 
   // Create form state
   const [name, setName] = useState('Mesa Velvet Madrid');
-  const [buyIn, setBuyIn] = useState(100);
+  const [buyIn, setBuyIn] = useState(0);
   const [maxPlayers, setMaxPlayers] = useState(4);
   const [startingStack, setStartingStack] = useState(1500);
 
@@ -572,7 +572,9 @@ export default function PokerTournamentPanel() {
             <p className="mt-1 text-xs text-zinc-400">
               Buy-in:{' '}
               <strong className="text-amber-200">
-                {tournament.buyInVidaCoins} VC
+                {tournament.buyInVidaCoins === 0
+                  ? 'Freeroll · 0 VC'
+                  : `${tournament.buyInVidaCoins} VC`}
               </strong>{' '}
               · Bote real humanos:{' '}
               <strong className="text-emerald-300">
@@ -1041,7 +1043,7 @@ export default function PokerTournamentPanel() {
               </label>
               <input
                 type="number"
-                min={50}
+                min={0}
                 max={10000}
                 value={buyIn}
                 onChange={(e) => setBuyIn(Number(e.target.value))}
@@ -1065,6 +1067,22 @@ export default function PokerTournamentPanel() {
               </select>
             </div>
           </div>
+          <div className="flex flex-wrap gap-1.5">
+            {[0, 50, 100, 250].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setBuyIn(preset)}
+                className={`rounded-lg border px-2 py-1 text-[10px] font-bold transition ${
+                  buyIn === preset
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                    : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {preset === 0 ? '0 VC (Freeroll)' : `${preset} VC`}
+              </button>
+            ))}
+          </div>
           <div>
             <label className="text-[11px] font-semibold text-zinc-400">
               Stack Inicial (fichas)
@@ -1084,7 +1102,11 @@ export default function PokerTournamentPanel() {
             disabled={busy}
             className="w-full rounded-xl bg-amber-500 py-2.5 text-xs font-black uppercase tracking-wider text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
           >
-            {busy ? 'Creando...' : `Crear Mesa (${buyIn} VC)`}
+            {busy
+              ? 'Creando...'
+              : buyIn === 0
+                ? 'Crear Mesa Freeroll (0 VC)'
+                : `Crear Mesa (${buyIn} VC)`}
           </button>
         </form>
 
@@ -1126,7 +1148,10 @@ export default function PokerTournamentPanel() {
                       </span>
                     </div>
                     <p className="mt-0.5 text-[11px] text-zinc-400">
-                      Buy-in {t.buyInVidaCoins} VC · Pozo real{' '}
+                      {t.buyInVidaCoins === 0
+                        ? 'Freeroll · 0 VC'
+                        : `Buy-in ${t.buyInVidaCoins} VC`}{' '}
+                      · Pozo real{' '}
                       <strong className="text-emerald-300">
                         {t.prizePool} VC
                       </strong>{' '}
@@ -1150,7 +1175,9 @@ export default function PokerTournamentPanel() {
                         onClick={() => void handleJoin(t.id)}
                         className="rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-black text-zinc-950 hover:bg-amber-400 disabled:opacity-40"
                       >
-                        Unirse ({t.buyInVidaCoins} VC)
+                        {t.buyInVidaCoins === 0
+                          ? 'Unirse (Freeroll)'
+                          : `Unirse (${t.buyInVidaCoins} VC)`}
                       </button>
                     )}
                   </div>

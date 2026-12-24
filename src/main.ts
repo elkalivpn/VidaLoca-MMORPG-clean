@@ -104,7 +104,8 @@ async function bootstrap() {
           ) {
             callback(null, true);
           } else {
-            callback(new Error('Origin not allowed by CORS'), false);
+            // Deny cross-origin request cleanly without emitting ACAO or triggering HTTP 500
+            callback(null, false);
           }
         }
       : true,

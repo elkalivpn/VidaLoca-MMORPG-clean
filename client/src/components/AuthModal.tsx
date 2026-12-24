@@ -127,6 +127,49 @@ export function AuthPanel({
     }
   }
 
+  async function handleGuestLogin() {
+    setError('');
+    setLoading(true);
+    try {
+      const randomTag = Math.floor(1000 + Math.random() * 9000);
+      const guestName = `Invitado_${randomTag}`;
+      const data = (await api.guestLogin({
+        displayName: guestName,
+        ...(referralCode.trim()
+          ? { referralCode: referralCode.trim().toUpperCase() }
+          : {}),
+      })) as AuthResult;
+
+      const nextPlayer = data.user?.player ?? null;
+      const resolvedUser: User | null =
+        data.user?.id && data.user?.role
+          ? {
+              id: data.user.id,
+              email: data.user.email ?? '',
+              username: data.user.username ?? guestName,
+              role: data.user.role,
+              isGuest: data.user.isGuest ?? true,
+            }
+          : null;
+
+      setAuth(
+        data.accessToken,
+        nextPlayer,
+        data.refreshToken ?? null,
+        resolvedUser,
+      );
+      onSuccess?.();
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo iniciar sesión como invitado',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="relative w-full border border-zinc-800 bg-[#0b0b0f]/95 p-6 shadow-2xl shadow-black/90 backdrop-blur-2xl sm:p-8">
       <div className="h-0.5 w-full bg-gradient-to-r from-amber-500 via-amber-300 to-transparent mb-6" />
@@ -364,8 +407,27 @@ export function AuthPanel({
         </button>
       </form>
 
+      <div className="mt-4 flex items-center gap-3">
+        <div className="h-px flex-1 bg-zinc-800" />
+        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">
+          o acceso rápido
+        </span>
+        <div className="h-px flex-1 bg-zinc-800" />
+      </div>
+
+      <button
+        type="button"
+        disabled={loading}
+        onClick={() => {
+          void handleGuestLogin();
+        }}
+        className="mt-3 w-full border border-emerald-500/45 bg-emerald-500/10 py-3 text-xs font-black uppercase tracking-[0.16em] text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        Jugar como Invitado (+18 · Sin registro)
+      </button>
+
       <p className="mt-4 text-center text-[11px] text-zinc-500">
-        Tu cuenta funciona en el cliente nativo UE 5.5 y en la tienda oficial.
+        Tu cuenta funciona en el cliente nativo UE 5.8 y en la tienda oficial.
       </p>
     </div>
   );

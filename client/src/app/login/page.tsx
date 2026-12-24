@@ -10,7 +10,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [initialMode, setInitialMode] = useState<'login' | 'register'>('login');
   const [referralCode, setReferralCode] = useState('');
-  const [nextPath, setNextPath] = useState('/');
+  const [nextPath, setNextPath] = useState('/play');
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
@@ -77,7 +77,7 @@ export default function LoginPage() {
               href="/download"
               className="text-zinc-300 transition hover:text-amber-300"
             >
-              Descargar UE 5.5
+              Descargar UE 5.8
             </Link>
             <Link
               href="/"

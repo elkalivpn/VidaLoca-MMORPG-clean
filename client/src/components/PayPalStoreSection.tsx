@@ -194,12 +194,18 @@ export default function PayPalStoreSection({
   onPurchaseComplete,
 }: PayPalStoreSectionProps) {
   const { token, player, refreshPlayer } = useAuth();
+  const [mounted, setMounted] = useState(false);
   const [catalog, setCatalog] = useState<PayPalCatalogResponse>({
     configured: false,
     environment: 'SANDBOX',
     currency: 'EUR',
     products: FALLBACK_PRODUCTS,
   });
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+  const effectiveToken = mounted ? token : null;
+  const effectivePlayer = mounted ? player : null;
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [filter, setFilter] = useState<'ALL' | PayPalProductCategory>('ALL');
   const [busyProductId, setBusyProductId] = useState<string | null>(null);
@@ -361,8 +367,10 @@ export default function PayPalStoreSection({
       ? catalog.products
       : catalog.products.filter((p) => p.category === filter);
 
-  const isGuest = Boolean(player?.user?.isGuest);
-  const canPayNow = Boolean(!token || (catalogLoaded && catalog.configured));
+  const isGuest = Boolean(effectivePlayer?.user?.isGuest);
+  const canPayNow = Boolean(
+    !effectiveToken || (catalogLoaded && catalog.configured),
+  );
 
   const content = (
     <div className="space-y-6">
@@ -372,7 +380,11 @@ export default function PayPalStoreSection({
             <span className="border border-sky-400/40 bg-sky-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-sky-300">
               Tienda Oficial · PayPal
             </span>
-            {catalog.environment === 'SANDBOX' ? (
+            {!catalogLoaded ? (
+              <span className="border border-zinc-700 bg-zinc-900/80 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">
+                Conectando PayPal...
+              </span>
+            ) : catalog.environment === 'SANDBOX' ? (
               <span className="border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300">
                 PayPal Sandbox
               </span>
@@ -407,12 +419,12 @@ export default function PayPalStoreSection({
           )}
         </div>
 
-        {token && player && (
+        {effectiveToken && effectivePlayer && (
           <div className="flex flex-wrap items-center gap-2.5 border border-zinc-800 bg-[#0d0d12] px-4 py-2.5 text-xs">
             <span className="uppercase tracking-wider text-zinc-500">Cuenta:</span>
-            <strong className="text-white">{player.displayName}</strong>
+            <strong className="text-white">{effectivePlayer.displayName}</strong>
             <span className="bg-amber-500/15 px-2.5 py-0.5 font-black text-amber-300">
-              {player.vidaCoins} VC
+              {effectivePlayer.vidaCoins} VC
             </span>
           </div>
         )}
@@ -424,7 +436,7 @@ export default function PayPalStoreSection({
         </div>
       )}
 
-      {token && isGuest && (
+      {effectiveToken && isGuest && (
         <div className="border-l-2 border-sky-400 bg-sky-950/20 px-4 py-2.5 text-xs text-sky-200">
           Estás en sesión de <strong>Invitado</strong>. Guarda tu cuenta con correo electrónico antes o después de comprar para conservar tus VidaCoins y tu pase VIP en cualquier dispositivo.
         </div>
@@ -550,11 +562,13 @@ export default function PayPalStoreSection({
                 >
                   {isBusy
                     ? 'Redirigiendo a PayPal...'
-                    : !token && mode === 'landing'
+                    : !effectiveToken && mode === 'landing'
                       ? 'Entrar y Pagar con PayPal'
-                      : !catalogLoaded || !catalog.configured
-                        ? 'Tienda en mantenimiento'
-                        : 'Pagar con PayPal'}
+                      : !catalogLoaded
+                        ? 'Cargando tienda...'
+                        : !catalog.configured
+                          ? 'Tienda en mantenimiento'
+                          : 'Pagar con PayPal'}
                 </button>
               </div>
             </div>

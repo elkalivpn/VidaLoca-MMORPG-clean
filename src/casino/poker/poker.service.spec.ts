@@ -586,6 +586,38 @@ describe('PokerService', () => {
     expect(prisma._state.players.get('p3')!.vidaCoins).toBe(10);
   });
 
+  it('rejects invalid non-zero buy-ins below 50 VC', async () => {
+    await expect(
+      service.createTournament('u1', {
+        name: 'Mesa Inválida',
+        buyInVidaCoins: 25,
+        maxPlayers: 2,
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(prisma._state.tournaments.size).toBe(0);
+  });
+
+  it('supports Freeroll tables (0 VC) without debiting VidaCoins or minting prize pool', async () => {
+    const created = await service.createTournament('u3', {
+      name: '',
+      buyInVidaCoins: 0,
+      maxPlayers: 2,
+    });
+    expect(created.tournament.name).toBe("Mesa Freeroll Hold'em");
+    expect(created.tournament.prizePool).toBe(0);
+    expect(prisma._state.players.get('p3')!.vidaCoins).toBe(10);
+    expect(prisma._state.txLogs).toHaveLength(0);
+
+    const joined = await service.joinTournament('u1', created.tournament.id);
+    expect(joined.tournament.prizePool).toBe(0);
+    expect(prisma._state.players.get('p1')!.vidaCoins).toBe(1000);
+    expect(prisma._state.txLogs).toHaveLength(0);
+
+    const left = await service.leaveTournament('u1', created.tournament.id);
+    expect(left.refundedVidaCoins).toBe(0);
+    expect(prisma._state.players.get('p1')!.vidaCoins).toBe(1000);
+  });
+
   it('returns explicit DGOJ compliance metadata on create and list responses', async () => {
     const created = await service.createTournament('u1', {
       name: 'Noche Madrid',

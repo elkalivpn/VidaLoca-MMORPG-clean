@@ -105,12 +105,34 @@ def create_wet_asphalt_master_material() -> unreal.Material:
     mel.connect_material_expressions(ripple_xy, "", ripple_normal, "A")
     mel.connect_material_expressions(normal_z, "", ripple_normal, "B")
 
+    def connect_optional_prop(expr, out_name: str, enum_candidates: tuple, label: str) -> None:
+        for cand in enum_candidates:
+            prop = getattr(unreal.MaterialProperty, cand, None)
+            if prop is not None:
+                mel.connect_material_property(expr, out_name, prop)
+                unreal.log(f"[VidaLoca] Connected {label} -> MaterialProperty.{cand}")
+                return
+        avail = [n for n in dir(unreal.MaterialProperty) if "CUSTOM" in n or "CLEAR" in n or "COAT" in n]
+        unreal.log_warning(
+            f"[VidaLoca] Skipping optional {label}; none of {enum_candidates} found. Candidates: {avail}"
+        )
+
     mel.connect_material_property(base_color, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(rough_lerp, "", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.connect_material_property(specular, "", unreal.MaterialProperty.MP_SPECULAR)
     mel.connect_material_property(ripple_normal, "", unreal.MaterialProperty.MP_NORMAL)
-    mel.connect_material_property(clear_coat, "", unreal.MaterialProperty.MP_CUSTOM_DATA0)
-    mel.connect_material_property(clear_coat_rough, "", unreal.MaterialProperty.MP_CUSTOM_DATA1)
+    connect_optional_prop(
+        clear_coat,
+        "",
+        ("MP_CUSTOM_DATA0", "MP_CUSTOM_DATA_0", "MP_CLEAR_COAT"),
+        "RainClearCoat",
+    )
+    connect_optional_prop(
+        clear_coat_rough,
+        "",
+        ("MP_CUSTOM_DATA1", "MP_CUSTOM_DATA_1", "MP_CLEAR_COAT_ROUGHNESS"),
+        "RainClearCoatRoughness",
+    )
 
     mel.layout_material_expressions(mat)
     try:

@@ -1398,9 +1398,12 @@ export class PokerService {
     const maxPlayers = dto.maxPlayers;
     const startingStack = dto.startingStack ?? DEFAULT_STARTING_STACK;
 
-    if (!Number.isInteger(buyIn) || buyIn < 50 || buyIn > 10000) {
+    if (
+      !Number.isInteger(buyIn) ||
+      (buyIn !== 0 && (buyIn < 50 || buyIn > 10000))
+    ) {
       throw new BadRequestException(
-        'El buy-in debe ser entre 50 y 10.000 VidaCoins',
+        'El buy-in debe ser 0 (Freeroll) o entre 50 y 10.000 VidaCoins',
       );
     }
     if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 6) {
@@ -1419,7 +1422,8 @@ export class PokerService {
     }
 
     const sanitizedName =
-      (dto.name ?? '').trim().slice(0, 60) || `Mesa Hold'em ${buyIn} VC`;
+      (dto.name ?? '').trim().slice(0, 60) ||
+      (buyIn === 0 ? "Mesa Freeroll Hold'em" : `Mesa Hold'em ${buyIn} VC`);
 
     return this.prisma.$transaction(async (tx) => {
       const player = await tx.player.findUnique({ where: { userId } });
@@ -1428,12 +1432,14 @@ export class PokerService {
       }
       this.assertNotJailed(player.jailUntil);
 
-      const debited = await tx.player.updateMany({
-        where: { id: player.id, vidaCoins: { gte: buyIn } },
-        data: { vidaCoins: { decrement: buyIn } },
-      });
-      if (debited.count === 0) {
-        throw new BadRequestException('VidaCoins insuficientes');
+      if (buyIn > 0) {
+        const debited = await tx.player.updateMany({
+          where: { id: player.id, vidaCoins: { gte: buyIn } },
+          data: { vidaCoins: { decrement: buyIn } },
+        });
+        if (debited.count === 0) {
+          throw new BadRequestException('VidaCoins insuficientes');
+        }
       }
 
       const db = asPokerDb(tx);
@@ -1466,16 +1472,18 @@ export class PokerService {
         },
       });
 
-      await tx.transactionLog.create({
-        data: {
-          playerId: player.id,
-          type: TransactionType.SPEND,
-          amount: buyIn,
-          currency: Currency.VIDACOIN,
-          reason: 'POKER:TOURNAMENT_BUYIN',
-          reference: tournamentId,
-        },
-      });
+      if (buyIn > 0) {
+        await tx.transactionLog.create({
+          data: {
+            playerId: player.id,
+            type: TransactionType.SPEND,
+            amount: buyIn,
+            currency: Currency.VIDACOIN,
+            reason: 'POKER:TOURNAMENT_BUYIN',
+            reference: tournamentId,
+          },
+        });
+      }
 
       const created = await db.pokerTournament.findUnique({
         where: { id: tournamentId },
@@ -1547,12 +1555,17 @@ export class PokerService {
         throw new ConflictException('La mesa está llena');
       }
 
-      const debited = await tx.player.updateMany({
-        where: { id: player.id, vidaCoins: { gte: tournament.buyInVidaCoins } },
-        data: { vidaCoins: { decrement: tournament.buyInVidaCoins } },
-      });
-      if (debited.count === 0) {
-        throw new BadRequestException('VidaCoins insuficientes');
+      if (tournament.buyInVidaCoins > 0) {
+        const debited = await tx.player.updateMany({
+          where: {
+            id: player.id,
+            vidaCoins: { gte: tournament.buyInVidaCoins },
+          },
+          data: { vidaCoins: { decrement: tournament.buyInVidaCoins } },
+        });
+        if (debited.count === 0) {
+          throw new BadRequestException('VidaCoins insuficientes');
+        }
       }
 
       const takenSeats = new Set(entries.map((e) => e.seatNumber));
@@ -1572,21 +1585,23 @@ export class PokerService {
         },
       });
 
-      await db.pokerTournament.update({
-        where: { id: tournament.id },
-        data: { prizePool: tournament.prizePool + tournament.buyInVidaCoins },
-      });
+      if (tournament.buyInVidaCoins > 0) {
+        await db.pokerTournament.update({
+          where: { id: tournament.id },
+          data: { prizePool: tournament.prizePool + tournament.buyInVidaCoins },
+        });
 
-      await tx.transactionLog.create({
-        data: {
-          playerId: player.id,
-          type: TransactionType.SPEND,
-          amount: tournament.buyInVidaCoins,
-          currency: Currency.VIDACOIN,
-          reason: 'POKER:TOURNAMENT_BUYIN',
-          reference: tournament.id,
-        },
-      });
+        await tx.transactionLog.create({
+          data: {
+            playerId: player.id,
+            type: TransactionType.SPEND,
+            amount: tournament.buyInVidaCoins,
+            currency: Currency.VIDACOIN,
+            reason: 'POKER:TOURNAMENT_BUYIN',
+            reference: tournament.id,
+          },
+        });
+      }
 
       const updated = await db.pokerTournament.findUnique({
         where: { id: tournament.id },
@@ -1896,20 +1911,22 @@ export class PokerService {
           throw new ConflictException('Ya has salido de este torneo');
         }
 
-        await tx.player.update({
-          where: { id: player.id },
-          data: { vidaCoins: { increment: tournament.buyInVidaCoins } },
-        });
-        await tx.transactionLog.create({
-          data: {
-            playerId: player.id,
-            type: TransactionType.EARN,
-            amount: tournament.buyInVidaCoins,
-            currency: Currency.VIDACOIN,
-            reason: 'POKER:TOURNAMENT_REFUND',
-            reference: tournament.id,
-          },
-        });
+        if (tournament.buyInVidaCoins > 0) {
+          await tx.player.update({
+            where: { id: player.id },
+            data: { vidaCoins: { increment: tournament.buyInVidaCoins } },
+          });
+          await tx.transactionLog.create({
+            data: {
+              playerId: player.id,
+              type: TransactionType.EARN,
+              amount: tournament.buyInVidaCoins,
+              currency: Currency.VIDACOIN,
+              reason: 'POKER:TOURNAMENT_REFUND',
+              reference: tournament.id,
+            },
+          });
+        }
 
         const remainingHumans = entries.filter(
           (e) => !e.isBot && e.id !== entry.id,
