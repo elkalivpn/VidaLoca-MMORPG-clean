@@ -6,7 +6,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { randomUUID } from 'crypto';
+import { randomInt, randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AntiCheatService } from '../security/anti-cheat.service';
 import { calculateLevelFromXp } from '../common/utils/level.util';
@@ -211,7 +211,7 @@ export class CasinoService {
       }
     }
     for (let i = deck.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = randomInt(0, i + 1);
       const tmp = deck[i];
       deck[i] = deck[j];
       deck[j] = tmp;
@@ -330,7 +330,7 @@ export class CasinoService {
 
       await this.debitStakeTx(tx, userId, bet, currency, 'apostar');
 
-      const roll = Math.floor(Math.random() * 37); // 0..36
+      const roll = randomInt(0, 37); // 0..36 (CSPRNG)
       const color: 'GREEN' | 'RED' | 'BLACK' =
         roll === 0 ? 'GREEN' : RED_ROULETTE_NUMBERS.has(roll) ? 'RED' : 'BLACK';
 
@@ -464,8 +464,8 @@ export class CasinoService {
 
       await this.debitStakeTx(tx, userId, bet, currency, 'apostar');
 
-      const die1 = Math.floor(Math.random() * 6) + 1;
-      const die2 = Math.floor(Math.random() * 6) + 1;
+      const die1 = randomInt(1, 7);
+      const die2 = randomInt(1, 7);
       const total = die1 + die2;
 
       let won = false;

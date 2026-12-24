@@ -1,6 +1,8 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { TransactionsService } from '../transactions/transactions.service';
+import { roundEuros } from '../common/utils/money.util';
 
 @Injectable()
 export class EconomyService {
@@ -18,6 +20,10 @@ export class EconomyService {
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new BadRequestException('Amount must be a finite positive number');
     }
+    const normalizedAmount = roundEuros(amount);
+    if (normalizedAmount <= 0) {
+      throw new BadRequestException('Amount must be at least 0.01');
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.player.findUnique({ where: { userId } });
@@ -27,14 +33,14 @@ export class EconomyService {
 
       const player = await tx.player.update({
         where: { userId },
-        data: { euros: { increment: amount } },
+        data: { euros: { increment: normalizedAmount } },
       });
 
       await this.transactionsService.logTransaction(
         tx,
         player.id,
         'EARN',
-        amount,
+        normalizedAmount,
         'EUR',
         reason,
         reference,
@@ -53,11 +59,15 @@ export class EconomyService {
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new BadRequestException('Amount must be a finite positive number');
     }
+    const normalizedAmount = roundEuros(amount);
+    if (normalizedAmount <= 0) {
+      throw new BadRequestException('Amount must be at least 0.01');
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const res = await tx.player.updateMany({
-        where: { userId, euros: { gte: amount } },
-        data: { euros: { decrement: amount } },
+        where: { userId, euros: { gte: normalizedAmount } },
+        data: { euros: { decrement: normalizedAmount } },
       });
 
       if (res.count === 0) {
@@ -73,7 +83,7 @@ export class EconomyService {
         tx,
         updatedPlayer.id,
         'SPEND',
-        amount,
+        normalizedAmount,
         'EUR',
         reason,
         reference,
@@ -175,7 +185,7 @@ export class EconomyService {
       userId,
       amount,
       `Purchase: ${item}`,
-      `purchase_${Date.now()}`,
+      `purchase_${randomUUID()}`,
     );
   }
 
@@ -184,7 +194,7 @@ export class EconomyService {
       userId,
       amount,
       `Purchase: ${item}`,
-      `purchase_${Date.now()}`,
+      `purchase_${randomUUID()}`,
     );
   }
 }

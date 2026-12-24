@@ -8,6 +8,16 @@ import { CasinoService, PlayingCard } from './casino.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AntiCheatService } from '../security/anti-cheat.service';
 
+const mockRandomInt = jest.fn();
+
+jest.mock('crypto', () => {
+  const actual = jest.requireActual<typeof import('crypto')>('crypto');
+  return {
+    ...actual,
+    randomInt: (...args: unknown[]) => mockRandomInt(...args) as number,
+  };
+});
+
 describe('CasinoService', () => {
   let service: CasinoService;
   let prisma: {
@@ -41,6 +51,11 @@ describe('CasinoService', () => {
   };
 
   beforeEach(async () => {
+    const actualCrypto = jest.requireActual<typeof import('crypto')>('crypto');
+    mockRandomInt.mockReset();
+    mockRandomInt.mockImplementation((min: number, max: number) =>
+      actualCrypto.randomInt(min, max),
+    );
     prisma = {
       player: {
         findUnique: jest.fn(),
@@ -161,7 +176,7 @@ describe('CasinoService', () => {
         level: 1,
       });
       // roll 2 (BLACK) -> loses RED
-      jest.spyOn(Math, 'random').mockReturnValue(2 / 37);
+      mockRandomInt.mockReturnValue(2);
 
       const vipRes = await service.playRoulette('user-1', {
         bet: 100000,
@@ -195,8 +210,8 @@ describe('CasinoService', () => {
           }),
       );
 
-      // roll = 17 (Math.floor(0.46 * 37) = 17)
-      jest.spyOn(Math, 'random').mockReturnValue(17.1 / 37);
+      // roll = 17 (CSPRNG)
+      mockRandomInt.mockReturnValue(17);
 
       const res = await service.playRoulette('user-1', {
         bet: 100,
@@ -230,7 +245,7 @@ describe('CasinoService', () => {
       });
 
       // roll 0 -> GREEN
-      jest.spyOn(Math, 'random').mockReturnValue(0.0);
+      mockRandomInt.mockReturnValue(0);
       const greenRes = await service.playRoulette('user-1', {
         bet: 100,
         betType: 'GREEN',
@@ -240,7 +255,7 @@ describe('CasinoService', () => {
       expect(greenRes.payout).toBe(3600);
 
       // roll 12 -> RED & EVEN
-      jest.spyOn(Math, 'random').mockReturnValue(12.2 / 37);
+      mockRandomInt.mockReturnValue(12);
       const evenRes = await service.playRoulette('user-1', {
         bet: 100,
         betType: 'EVEN',
@@ -263,10 +278,7 @@ describe('CasinoService', () => {
       });
 
       // die1 = 3, die2 = 4 => total 7
-      jest
-        .spyOn(Math, 'random')
-        .mockReturnValueOnce(2 / 6)
-        .mockReturnValueOnce(3 / 6);
+      mockRandomInt.mockReturnValueOnce(3).mockReturnValueOnce(4);
 
       const res = await service.playDice('user-1', {
         bet: 100,
@@ -301,10 +313,7 @@ describe('CasinoService', () => {
       });
 
       // die1 = 5, die2 = 6 => 11
-      jest
-        .spyOn(Math, 'random')
-        .mockReturnValueOnce(4 / 6)
-        .mockReturnValueOnce(5 / 6);
+      mockRandomInt.mockReturnValueOnce(5).mockReturnValueOnce(6);
 
       const highWin = await service.playDice('user-1', {
         bet: 100,
@@ -314,10 +323,7 @@ describe('CasinoService', () => {
       expect(highWin.payout).toBe(200);
 
       // die1 = 4, die2 = 4 => 8 (LOW loses)
-      jest
-        .spyOn(Math, 'random')
-        .mockReturnValueOnce(3 / 6)
-        .mockReturnValueOnce(3 / 6);
+      mockRandomInt.mockReturnValueOnce(4).mockReturnValueOnce(4);
 
       const lowLoss = await service.playDice('user-1', {
         bet: 100,
@@ -615,7 +621,7 @@ describe('CasinoService', () => {
         level: 1,
       });
       // roll 1 -> RED
-      jest.spyOn(Math, 'random').mockReturnValue(1.1 / 37);
+      mockRandomInt.mockReturnValue(1);
 
       const res = await service.playRoulette('user-1', {
         bet: 10,
@@ -658,10 +664,7 @@ describe('CasinoService', () => {
         level: 1,
       });
 
-      jest
-        .spyOn(Math, 'random')
-        .mockReturnValueOnce(2 / 6)
-        .mockReturnValueOnce(3 / 6);
+      mockRandomInt.mockReturnValueOnce(3).mockReturnValueOnce(4);
 
       const diceRes = await service.playDice('user-1', {
         bet: 1,

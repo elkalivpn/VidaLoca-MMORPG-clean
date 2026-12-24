@@ -1,4 +1,10 @@
-import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
+import {
+  HttpException,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
@@ -17,6 +23,8 @@ import {
 const WS_MAGIC_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const DEFAULT_MAX_PAYLOAD_BYTES = 65_536;
 const MAX_FRAGMENT_CHUNKS = 16;
+const WS_RATE_WINDOW_MS = 1000;
+const WS_MAX_FRAMES_PER_WINDOW = 60;
 
 export function isAllowedNativeWsOrigin(
   originHeader: string | string[] | undefined,
@@ -200,6 +208,8 @@ interface NativeClient {
   fragmentChunks: Buffer[];
   authenticated: boolean;
   closed: boolean;
+  rateWindowStart?: number;
+  rateFrameCount?: number;
 }
 
 interface NativeSocketAdapter {
@@ -454,6 +464,23 @@ export class NativeWsBridge implements OnModuleDestroy {
     for (const frame of decoded.frames) {
       if (client.closed) return;
 
+      const now = Date.now();
+      if (
+        !client.rateWindowStart ||
+        now - client.rateWindowStart >= WS_RATE_WINDOW_MS
+      ) {
+        client.rateWindowStart = now;
+        client.rateFrameCount = 0;
+      }
+      client.rateFrameCount = (client.rateFrameCount ?? 0) + 1;
+      if (client.rateFrameCount > WS_MAX_FRAMES_PER_WINDOW) {
+        this.logger.warn(
+          `Native WS client ${client.id} exceeded frame rate limit (${WS_MAX_FRAMES_PER_WINDOW}/s)`,
+        );
+        this.closeClient(client, 1008, 'Rate limit exceeded');
+        return;
+      }
+
       if (frame.opcode === 0x8) {
         this.closeClient(client, 1000, 'Client closed');
         return;
@@ -627,13 +654,22 @@ export class NativeWsBridge implements OnModuleDestroy {
           break;
         default:
           this.sendJson(client, 'error', {
-            message: `Unsupported event: ${event}`,
+            message: `Unsupported event: ${event.slice(0, 64)}`,
           });
           return;
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Internal error';
-      this.sendJson(client, 'error', { event, message: msg });
+      if (err instanceof HttpException) {
+        this.sendJson(client, 'error', { event, message: err.message });
+      } else {
+        this.logger.warn(
+          `Unhandled error on /ws-native event=${event.slice(0, 64)}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        this.sendJson(client, 'error', {
+          event,
+          message: 'Internal server error',
+        });
+      }
       return;
     }
 

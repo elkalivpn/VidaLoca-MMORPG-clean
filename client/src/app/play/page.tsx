@@ -22,12 +22,14 @@ import ChatPanel from '@/components/ChatPanel';
 import StatsBar from '@/components/StatsBar';
 import LoadingScreen from '@/components/LoadingScreen';
 import CasinoPanel from '@/components/CasinoPanel';
+import StoryModePanel from '@/components/StoryModePanel';
 import PanelErrorBoundary from '@/components/PanelErrorBoundary';
 import InGamePhone from '@/components/InGamePhone';
 import { useRealtime } from '@/hooks/useRealtime';
 
 type Tab =
   | 'calle'
+  | 'historia'
   | 'mapa'
   | 'casino'
   | 'diario'
@@ -242,6 +244,7 @@ export default function PlayPage() {
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'calle', label: 'Calle' },
+    { id: 'historia', label: '📖 Historia +18' },
     { id: 'mapa', label: 'Mapa' },
     { id: 'casino', label: '🎰 Casino +18' },
     { id: 'diario', label: 'Diario / Top' },
@@ -502,6 +505,7 @@ export default function PlayPage() {
                 onSubscribeVoiceSignal={subscribeVoiceSignal}
               />
             )}
+            {tab === 'historia' && <StoryModePanel />}
             {tab === 'mapa' && (
               <CityMap
                 onZoneChanged={(z) => {

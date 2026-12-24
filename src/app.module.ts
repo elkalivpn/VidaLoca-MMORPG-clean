@@ -28,6 +28,7 @@ import { AdminModule } from './admin/admin.module';
 import { validateEnvironment } from './common/config/env.validation';
 import { CasinoModule } from './casino/casino.module';
 import { PaymentsModule } from './payments/payments.module';
+import { StoryModule } from './story/story.module';
 
 @Module({
   imports: [
@@ -66,6 +67,7 @@ import { PaymentsModule } from './payments/payments.module';
     AdminModule,
     CasinoModule,
     PaymentsModule,
+    StoryModule,
   ],
   providers: [
     {

@@ -29,27 +29,33 @@ async function bootstrap() {
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
+  const isProduction =
+    configService.get<string>('NODE_ENV') === 'production' || isProductionEnv;
   const frontendOrigins = Array.from(
     new Set([
       ...allowedOriginsEnv,
       'https://vidaloca.nexusaiholding.com',
       'https://vidaloca-api.nexusaiholding.com',
       'https://vidaloca-mmorpg.vercel.app',
-      'http://localhost:3001',
+      ...(isProduction ? [] : ['http://localhost:3001']),
     ]),
   );
-  const isProduction =
-    configService.get<string>('NODE_ENV') === 'production' || isProductionEnv;
 
   // Hardening: remove Express fingerprint & enforce strict security headers
   const expressApp = app.getHttpAdapter().getInstance() as express.Express;
   expressApp.disable('x-powered-by');
+  if (isProduction) {
+    // Trust single reverse-proxy hop (Lightsail / LB) so req.ip reflects real client IP
+    expressApp.set('trust proxy', 1);
+  }
   app.use(
     helmet({
       contentSecurityPolicy: isProduction
         ? {
             directives: {
               defaultSrc: ["'self'"],
+              baseUri: ["'self'"],
+              formAction: ["'self'"],
               scriptSrc: ["'self'"],
               styleSrc: ["'self'", "'unsafe-inline'"],
               imgSrc: ["'self'", 'data:', 'https:'],
@@ -59,6 +65,7 @@ async function bootstrap() {
             },
           }
         : false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
       crossOriginEmbedderPolicy: false,
       hsts: isProduction
         ? { maxAge: 31536000, includeSubDomains: true }

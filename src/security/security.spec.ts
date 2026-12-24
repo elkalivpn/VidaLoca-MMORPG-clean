@@ -66,6 +66,12 @@ describe('Security Hardening Suite', () => {
       expect(() =>
         cryptoSvc.encryptJson({ last4: '4242', pin: '1234' }),
       ).toThrow(BadRequestException);
+      expect(() =>
+        cryptoSvc.encryptJson({ last4: '4242', securityCode: '888' }),
+      ).toThrow(BadRequestException);
+      expect(() =>
+        cryptoSvc.encryptJson({ meta: { nested: { cvv: '123' } } }),
+      ).toThrow(BadRequestException);
     });
 
     it('validates Luhn, expiry, masks PAN, and never returns raw card number in summary', () => {

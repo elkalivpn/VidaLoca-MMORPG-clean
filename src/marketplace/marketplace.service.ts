@@ -346,12 +346,34 @@ export class MarketplaceService {
       }
 
       if (invItem.quantity === dto.quantity) {
-        await tx.inventoryItem.delete({ where: { id: invItem.id } });
+        const removed = await tx.inventoryItem.deleteMany({
+          where: {
+            id: invItem.id,
+            playerId: player.id,
+            equipped: false,
+            quantity: dto.quantity,
+          },
+        });
+        if (removed.count === 0) {
+          throw new BadRequestException(
+            'El objeto cambió durante la publicación; inténtalo de nuevo',
+          );
+        }
       } else {
-        await tx.inventoryItem.update({
-          where: { id: invItem.id },
+        const decremented = await tx.inventoryItem.updateMany({
+          where: {
+            id: invItem.id,
+            playerId: player.id,
+            equipped: false,
+            quantity: { gte: dto.quantity },
+          },
           data: { quantity: { decrement: dto.quantity } },
         });
+        if (decremented.count === 0) {
+          throw new BadRequestException(
+            'Cantidad insuficiente durante la publicación; inténtalo de nuevo',
+          );
+        }
       }
 
       const created = await tx.marketListing.create({
@@ -573,7 +595,11 @@ export class MarketplaceService {
       }
 
       const lock = await tx.marketListing.updateMany({
-        where: { id: listing.id, status: MarketListingStatus.ACTIVE },
+        where: {
+          id: listing.id,
+          sellerId: player.id,
+          status: MarketListingStatus.ACTIVE,
+        },
         data: { status: MarketListingStatus.CANCELLED },
       });
       if (lock.count === 0) {

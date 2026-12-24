@@ -15,7 +15,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 
 class AmountReasonDto {
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
   @Min(0.01)
   @Max(100_000_000)
   amount: number;
@@ -27,7 +27,7 @@ class AmountReasonDto {
 }
 
 class PurchaseItemDto {
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
   @Min(0.01)
   @Max(100_000_000)
   amount: number;

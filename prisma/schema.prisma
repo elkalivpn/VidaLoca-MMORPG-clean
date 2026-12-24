@@ -112,6 +112,10 @@ model Player {
   marketListings          MarketListing[] @relation("SellerListings")
   marketPurchases         MarketListing[] @relation("BuyerListings")
   paymentOrders           PaymentOrder[]
+  storyProgress           StoryProgress?
+  createdPokerTournaments PokerTournament[]      @relation("PokerTournamentCreator")
+  wonPokerTournaments     PokerTournament[]      @relation("PokerTournamentWinner")
+  pokerEntries            PokerTournamentEntry[]
   
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt
@@ -789,6 +793,100 @@ model PaymentOrder {
   @@index([playerId, createdAt])
   @@index([status, createdAt])
   @@map("payment_orders")
+  @@schema("public")
+}
+
+// ============================================
+// MODO HISTORIA RAMIFICADO (4 Ciudades España)
+// ============================================
+
+model StoryProgress {
+  id                String   @id @default(uuid())
+  playerId          String   @unique
+  player            Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  currentChapterId  String   @default("mad_01_llamada")
+  completedChapters Json     @default("[]")
+  decisionHistory   Json     @default("[]")
+  storyFlags        Json     @default("[]")
+  branchScores      Json     @default("{\"SYNDICATE\":0,\"MAGNATE\":0,\"SHADOW\":0,\"LAW\":0}")
+  activeBranch      String   @default("SYNDICATE")
+  endingUnlocked    String?
+  unlockedEndings   Json     @default("[]")
+  playthroughCount  Int      @default(1)
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([activeBranch])
+  @@index([endingUnlocked])
+  @@map("story_progress")
+  @@schema("public")
+}
+
+// ============================================
+// POKER TEXAS HOLD'EM PVP (VidaCoins Virtuales)
+// ============================================
+
+enum PokerTournamentStatus {
+  WAITING
+  IN_PROGRESS
+  FINISHED
+  CANCELLED
+
+  @@schema("public")
+}
+
+model PokerTournament {
+  id                String                @id @default(uuid())
+  name              String
+  status            PokerTournamentStatus @default(WAITING)
+  buyInVidaCoins    Int
+  maxPlayers        Int
+  startingStack     Int                   @default(1500)
+  prizePool         Int                   @default(0)
+  createdByPlayerId String
+  createdByPlayer   Player                @relation("PokerTournamentCreator", fields: [createdByPlayerId], references: [id], onDelete: Cascade)
+  winnerPlayerId    String?
+  winnerPlayer      Player?               @relation("PokerTournamentWinner", fields: [winnerPlayerId], references: [id], onDelete: SetNull)
+  winnerTrophyTitle String?
+  gameState         Json?
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  entries           PokerTournamentEntry[]
+
+  @@index([status, createdAt])
+  @@index([createdByPlayerId])
+  @@index([winnerPlayerId])
+  @@map("poker_tournaments")
+  @@schema("public")
+}
+
+model PokerTournamentEntry {
+  id           String          @id @default(uuid())
+  tournamentId String
+  tournament   PokerTournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  playerId     String?
+  player       Player?         @relation(fields: [playerId], references: [id], onDelete: SetNull)
+  seatNumber   Int
+  displayName  String
+  isBot        Boolean         @default(false)
+  chipStack    Int
+  placement    Int?
+  prizeAwarded Int             @default(0)
+  trophyTitle  String?
+  eliminatedAt DateTime?
+  createdAt    DateTime        @default(now())
+
+  @@unique([tournamentId, seatNumber])
+  @@unique([tournamentId, playerId])
+  @@index([tournamentId])
+  @@index([playerId, placement])
+  @@index([prizeAwarded])
+  @@map("poker_tournament_entries")
   @@schema("public")
 }
 

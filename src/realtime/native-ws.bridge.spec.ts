@@ -262,4 +262,79 @@ describe('NativeWsBridge & RFC-6455 codec', () => {
       expect.objectContaining({ event: 'error' }),
     );
   });
+
+  it('disconnects abusive clients that exceed per-second frame rate limit', () => {
+    const gatewayMock = {
+      registerNativeBroadcaster: jest.fn(),
+      handleConnection: jest.fn(),
+      handleDisconnect: jest.fn(),
+    } as unknown as RealtimeGateway;
+    const bridge = new NativeWsBridge(gatewayMock);
+    const destroyMock = jest.fn();
+    const client = {
+      id: 'ue5-flood',
+      socket: {
+        destroyed: false,
+        write: jest.fn().mockReturnValue(true),
+        end: jest.fn(),
+        destroy: destroyMock,
+      },
+      adapter: { id: 'ue5-flood' } as AuthenticatedSocket,
+      rooms: new Set<string>(),
+      buffer: Buffer.concat(
+        Array.from({ length: 65 }, () =>
+          createMaskedClientFrame('{"event":"ping"}'),
+        ),
+      ),
+      fragmentChunks: [],
+      authenticated: true,
+      closed: false,
+    };
+
+    (bridge as unknown as { drainBuffer: (c: unknown) => void }).drainBuffer(
+      client,
+    );
+    expect(client.closed).toBe(true);
+    expect(destroyMock).toHaveBeenCalled();
+  });
+
+  it('masks unexpected internal error details on /ws-native events', async () => {
+    const gatewayMock = {
+      registerNativeBroadcaster: jest.fn(),
+      handleConnection: jest.fn(),
+      handleDisconnect: jest.fn(),
+      handlePresenceRequest: jest.fn(() => {
+        throw new Error('SELECT password FROM users failed');
+      }),
+    } as unknown as RealtimeGateway;
+    const bridge = new NativeWsBridge(gatewayMock);
+    const written: Buffer[] = [];
+    const client = {
+      id: 'ue5-err',
+      socket: {
+        destroyed: false,
+        write: jest.fn((b: Buffer) => {
+          written.push(b);
+          return true;
+        }),
+      },
+      adapter: { id: 'ue5-err' } as AuthenticatedSocket,
+      rooms: new Set<string>(),
+      buffer: Buffer.alloc(0),
+      fragmentChunks: [],
+      authenticated: true,
+      closed: false,
+    };
+
+    await bridge.handleIncomingText(
+      client as never,
+      JSON.stringify({ event: 'presence:request' }),
+    );
+    const decoded = decodeWsFrames(Buffer.concat(written));
+    const msg = JSON.parse(decoded.frames[0].payload.toString('utf8'));
+    expect(msg).toEqual({
+      event: 'error',
+      data: { event: 'presence:request', message: 'Internal server error' },
+    });
+  });
 });

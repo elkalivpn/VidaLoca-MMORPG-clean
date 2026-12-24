@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
+import PokerTournamentPanel from '@/components/PokerTournamentPanel';
 import { playAlertSfx, playCasinoChipSfx, playCasinoWinSfx } from '@/lib/sfx';
 import type {
   CasinoBlackjackResponse,
@@ -15,7 +16,7 @@ import type {
   CasinoStatusResponse,
 } from '@/types/game';
 
-type CasinoGameTab = 'roulette' | 'blackjack' | 'dice';
+type CasinoGameTab = 'roulette' | 'blackjack' | 'dice' | 'poker';
 
 const EUR_CHIP_VALUES = [10, 25, 100, 500, 2500] as const;
 const VC_CHIP_VALUES = [1, 5, 25, 100, 250] as const;
@@ -540,12 +541,13 @@ export default function CasinoPanel() {
       </div>
 
       {/* Game Selector Tabs */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {(
           [
             { id: 'roulette', label: '🎡 Ruleta Europea', sub: 'Hasta 36×' },
             { id: 'blackjack', label: '🃏 Blackjack 21', sub: 'Pago 3:2' },
             { id: 'dice', label: '🎲 Dados 2d6', sub: 'Siete 4.5×' },
+            { id: 'poker', label: '♠️ Poker PvP', sub: 'Torneos VC' },
           ] as const
         ).map((g) => (
           <button
@@ -573,6 +575,9 @@ export default function CasinoPanel() {
           {error}
         </div>
       )}
+
+      {/* POKER PVP TOURNAMENTS */}
+      {gameTab === 'poker' && <PokerTournamentPanel />}
 
       {/* ROULETTE */}
       {gameTab === 'roulette' && (

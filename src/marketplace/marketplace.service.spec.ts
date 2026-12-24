@@ -15,8 +15,10 @@ describe('MarketplaceService', () => {
     inventoryItem: {
       findFirst: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
       create: jest.Mock;
       delete: jest.Mock;
+      deleteMany: jest.Mock;
     };
     marketListing: {
       findMany: jest.Mock;
@@ -48,8 +50,10 @@ describe('MarketplaceService', () => {
       inventoryItem: {
         findFirst: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn(),
         create: jest.fn(),
         delete: jest.fn(),
+        deleteMany: jest.fn(),
       },
       marketListing: {
         findMany: jest.fn(),
@@ -386,5 +390,31 @@ describe('MarketplaceService', () => {
     ]);
     const listings = await service.listActiveListings();
     expect(listings[0].seller.isVip).toBe(false);
+  });
+
+  it('rejects concurrent createListing race when conditional inventory decrement matches 0 rows', async () => {
+    (prisma.marketListing as any).count = jest.fn().mockResolvedValueOnce(0);
+    prisma.player.findUnique.mockResolvedValue({
+      id: 'seller-race',
+      isVip: false,
+    });
+    prisma.inventoryItem.findFirst.mockResolvedValue({
+      id: 'inv-race',
+      playerId: 'seller-race',
+      templateId: 'tpl-1',
+      quantity: 3,
+      equipped: false,
+      template: { name: 'Botiquín Urbano', priceEuros: 100 },
+    });
+    prisma.inventoryItem.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      service.createListing('u-seller-race', {
+        inventoryItemId: 'inv-race',
+        quantity: 2,
+        priceEuros: 200,
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(prisma.marketListing.create).not.toHaveBeenCalled();
   });
 });

@@ -89,16 +89,36 @@ export class VaultCryptoService {
     }
   }
 
-  encryptJson(payload: Record<string, unknown>): EnvelopeEncryptedData {
-    // Defense in depth: never allow CVV/CVC/PIN inside the vault payload
-    const forbiddenKeys = ['cvv', 'cvc', 'cvv2', 'securityCode', 'pin'];
-    for (const k of Object.keys(payload)) {
-      if (forbiddenKeys.includes(k.toLowerCase())) {
+  private assertNoForbiddenPciKeys(value: unknown, depth = 0): void {
+    if (depth > 8 || value === null || typeof value !== 'object') {
+      return;
+    }
+    const forbiddenKeys = new Set([
+      'cvv',
+      'cvc',
+      'cvv2',
+      'securitycode',
+      'pin',
+    ]);
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        this.assertNoForbiddenPciKeys(item, depth + 1);
+      }
+      return;
+    }
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (forbiddenKeys.has(k.toLowerCase())) {
         throw new BadRequestException(
           `PCI-DSS: el campo sensible '${k}' nunca puede almacenarse`,
         );
       }
+      this.assertNoForbiddenPciKeys(v, depth + 1);
     }
+  }
+
+  encryptJson(payload: Record<string, unknown>): EnvelopeEncryptedData {
+    // Defense in depth: never allow CVV/CVC/PIN anywhere inside the vault payload
+    this.assertNoForbiddenPciKeys(payload);
 
     const dek = randomBytes(32);
     const kek = this.deriveKey('master-kek', this.currentKeyVersion);
