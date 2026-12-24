@@ -95,10 +95,12 @@ def resolve_walkable_road_mesh() -> unreal.StaticMesh:
 
     if not unreal.EditorAssetLibrary.does_asset_exist(ROAD_DECK_ASSET_PATH):
         unreal.EditorAssetLibrary.duplicate_asset("/Engine/BasicShapes/Cube", ROAD_DECK_ASSET_PATH)
+        unreal.EditorAssetLibrary.save_asset(ROAD_DECK_ASSET_PATH, only_if_is_dirty=False)
 
     road_mesh = unreal.EditorAssetLibrary.load_asset(ROAD_DECK_ASSET_PATH)
     if not isinstance(road_mesh, unreal.StaticMesh):
         raise RuntimeError(f"Unable to load or build walkable road deck mesh at {ROAD_DECK_ASSET_PATH}")
+    unreal.EditorAssetLibrary.save_loaded_asset(road_mesh)
     return road_mesh
 
 
