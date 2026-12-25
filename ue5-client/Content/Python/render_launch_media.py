@@ -164,7 +164,7 @@ def render_shot(name: str, map_path: str, seq_path: str, frames: int, rhi: str):
         "-MovieFrameRate=30",
         f"-MovieFolder={out_dir}",
         f"-MovieName={name}_{{frame_number}}",
-        "-MovieWarmUpFrames=15",
+        "-MovieWarmUpFrames=150",
         "-NoLoadingScreen",
         "-RenderOffScreen",
         f"-{rhi}",
@@ -200,7 +200,7 @@ def main():
         # Probe first shot with this RHI; if non-black PNGs render, keep this RHI for all shots
         test_name, test_map, test_seq, test_f = SHOTS[0]
         pngs, mean, std = render_shot(test_name, test_map, test_seq, test_f, rhi)
-        if pngs and mean > 6.0:
+        if pngs and 8.0 < mean < 210.0:
             summary["rhi_used"] = rhi
             summary["shots"][test_name] = {"frames": len(pngs), "lum": round(mean, 1), "std": round(std, 1)}
             good_dirs.append((test_name, pngs))
@@ -218,7 +218,7 @@ def main():
     for name, map_path, seq_path, frames in SHOTS[1:]:
         pngs, mean, std = render_shot(name, map_path, seq_path, frames, rhi)
         summary["shots"][name] = {"frames": len(pngs), "lum": round(mean, 1), "std": round(std, 1)}
-        if pngs and mean > 6.0:
+        if pngs and 8.0 < mean < 210.0:
             good_dirs.append((name, pngs))
 
     # Save hero 1080p PNG stills
