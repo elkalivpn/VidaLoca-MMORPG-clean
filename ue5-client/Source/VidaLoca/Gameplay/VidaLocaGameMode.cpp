@@ -1,20 +1,30 @@
-#include "VidaLocaGameMode.h"
+#include "Gameplay/VidaLocaGameMode.h"
 #include "AI/VidaLocaUrbanDirector.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "Gameplay/VidaLocaCasinoStation.h"
 #include "Gameplay/VidaLocaCharacter.h"
+#include "Gameplay/VidaLocaExplorationSubsystem.h"
 #include "Gameplay/VidaLocaPlayerController.h"
 #include "Gameplay/VidaLocaPoiActor.h"
+#include "Gameplay/VidaLocaSecretDiscovery.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
 #include "Network/VidaLocaApiSubsystem.h"
 #include "Network/VidaLocaRealtimeSubsystem.h"
 #include "UI/VidaLocaHUD.h"
+#include "WheeledVehiclePawn.h"
 
 AVidaLocaGameMode::AVidaLocaGameMode()
 {
+	PrimaryActorTick.bCanEverTick = true;
 	DefaultPawnClass = AVidaLocaCharacter::StaticClass();
 	RemotePlayerClass = AVidaLocaCharacter::StaticClass();
 	PlayerControllerClass = AVidaLocaPlayerController::StaticClass();
@@ -24,6 +34,15 @@ AVidaLocaGameMode::AVidaLocaGameMode()
 void AVidaLocaGameMode::BeginPlay()
 {
 	Super::BeginPlay();
+
+	if (FParse::Param(FCommandLine::Get(), TEXT("VidaLocaProGamerTest")))
+	{
+		bProGamerTestActive = true;
+		ProGamerStage = 0;
+		ProGamerStageStartSec = FPlatformTime::Seconds();
+		ProGamerFrameTimesMs.Reserve(600);
+		UE_LOG(LogTemp, Warning, TEXT("[ProGamerTest] Native live GPU playtest ENABLED on level %s"), *UGameplayStatics::GetCurrentLevelName(this, true));
+	}
 
 	if (UGameInstance* GI = GetGameInstance())
 	{
@@ -295,4 +314,203 @@ void AVidaLocaGameMode::HandleChatMessage(const FString& SenderName, const FStri
 	{
 		HUD->PushChatEntry(SenderName, Message, Channel);
 	}
+}
+
+void AVidaLocaGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (bProGamerTestActive)
+	{
+		StepProGamerTest(DeltaSeconds);
+	}
+}
+
+void AVidaLocaGameMode::RecordProGamerCheck(const FString& Name, bool bPass, const FString& Detail)
+{
+	const FString SafeDetail = Detail.Replace(TEXT("\\"), TEXT("\\\\")).Replace(TEXT("\""), TEXT("'"));
+	ProGamerChecksJson.Add(FString::Printf(
+		TEXT("{\"name\":\"%s\",\"pass\":%s,\"detail\":\"%s\"}"),
+		*Name,
+		bPass ? TEXT("true") : TEXT("false"),
+		*SafeDetail));
+	UE_LOG(LogTemp, Warning, TEXT("[ProGamerTest] %s -> %s (%s)"), *Name, bPass ? TEXT("PASS") : TEXT("FAIL"), *Detail);
+}
+
+void AVidaLocaGameMode::StepProGamerTest(float DeltaSeconds)
+{
+	ProGamerFrameTimesMs.Add(DeltaSeconds * 1000.0f);
+	const double Elapsed = FPlatformTime::Seconds() - ProGamerStageStartSec;
+
+	UWorld* World = GetWorld();
+	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	AVidaLocaCharacter* Char = PC ? Cast<AVidaLocaCharacter>(PC->GetPawn()) : nullptr;
+	AVidaLocaHUD* HUD = ResolvePrimaryHud();
+
+	if (ProGamerStage == 0)
+	{
+		if (Elapsed < 1.5) return;
+		if (!Char || !HUD)
+		{
+			RecordProGamerCheck(TEXT("SpawnAndHud"), false, TEXT("Missing player character or HUD"));
+			WriteProGamerReportAndQuit();
+			return;
+		}
+		const bool bHasMesh = Char->GetMesh() && Char->GetMesh()->GetSkeletalMeshAsset() != nullptr;
+		const FString MeshName = bHasMesh ? Char->GetMesh()->GetSkeletalMeshAsset()->GetName() : TEXT("NONE");
+		RecordProGamerCheck(
+			TEXT("ThirdPersonCameraAndMesh"),
+			Char->CameraBoom != nullptr && Char->FollowCamera != nullptr && bHasMesh,
+			FString::Printf(TEXT("Arm=%.0f Mesh=%s Visible=%d"), Char->DefaultArmLength, *MeshName, Char->GetMesh() && Char->GetMesh()->IsVisible() ? 1 : 0));
+		ProGamerStage = 1;
+		ProGamerStageStartSec = FPlatformTime::Seconds();
+		return;
+	}
+
+	if (ProGamerStage == 1)
+	{
+		if (Elapsed < 0.8 || !Char) return;
+		const float StaminaBefore = Char->Stamina;
+		Char->PerformMeleeLight();
+		const float StaminaAfterLight = Char->Stamina;
+		Char->PerformMeleeHeavyKick();
+		Char->PerformDodgeOrBlock(true);
+		Char->PerformDodgeOrBlock(false);
+		RecordProGamerCheck(
+			TEXT("MeleeCombatAndStamina"),
+			StaminaAfterLight < StaminaBefore,
+			FString::Printf(TEXT("Stamina %.1f->%.1f Combo=%d"), StaminaBefore, Char->Stamina, Char->MeleeComboStep));
+
+		Char->EquipWeaponSlot(1);
+		const int32 AmmoBefore = Char->CurrentAmmo;
+		const float BloomBefore = Char->CurrentBloomDeg;
+		Char->FireEquippedWeapon();
+		const bool bShotWorked = (Char->CurrentAmmo == AmmoBefore - 1) && (Char->CurrentBloomDeg >= BloomBefore);
+		Char->ReloadEquippedWeapon();
+		RecordProGamerCheck(
+			TEXT("BallisticsAndReload"),
+			bShotWorked,
+			FString::Printf(TEXT("Slot1 Ammo %d->%d Bloom %.2f->%.2f EST=%.0f MAN=%.0f"), AmmoBefore, Char->CurrentAmmo, BloomBefore, Char->CurrentBloomDeg, Char->ActiveStability, Char->ActiveHandling));
+
+		Char->EquipWeaponSlot(4);
+		RecordProGamerCheck(
+			TEXT("ArsenalSwitchShotgun"),
+			Char->EquippedWeaponType == TEXT("SHOTGUN"),
+			FString::Printf(TEXT("Equipped=%s Type=%s"), *Char->EquippedWeaponName, *Char->EquippedWeaponType));
+
+		ProGamerStage = 2;
+		ProGamerStageStartSec = FPlatformTime::Seconds();
+		return;
+	}
+
+	if (ProGamerStage == 2)
+	{
+		if (Elapsed < 0.6 || !Char) return;
+		const FString LevelName = UGameplayStatics::GetCurrentLevelName(this, true);
+		UVidaLocaExplorationSubsystem* Expl = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVidaLocaExplorationSubsystem>() : nullptr;
+		float PctBefore = 0.0f, PctAfter = 0.0f;
+		if (Expl)
+		{
+			PctBefore = Expl->GetExploredPercent(LevelName);
+			Expl->RevealAroundLocation(LevelName, Char->GetActorLocation(), 950.0f);
+			Expl->RevealAroundLocation(LevelName, Char->GetActorLocation() + FVector(1600.0f, 1200.0f, 0.0f), 950.0f);
+			PctAfter = Expl->GetExploredPercent(LevelName);
+		}
+		RecordProGamerCheck(
+			TEXT("FogOfWarExploration"),
+			PctAfter > 0.0f,
+			FString::Printf(TEXT("Level=%s Explored %.1f%%->%.1f%%"), *LevelName, PctBefore, PctAfter));
+
+		Char->UnlockLegendaryWeapon(TEXT("El Cid .500 Legendaria"), 0.0f);
+		RecordProGamerCheck(
+			TEXT("LegendarySecretUnlock"),
+			Char->EquippedWeaponType == TEXT("LEGENDARY"),
+			FString::Printf(TEXT("Active=%s Dmg=%d"), *Char->EquippedWeaponName, Char->WeaponDamage));
+
+		ProGamerStage = 3;
+		ProGamerStageStartSec = FPlatformTime::Seconds();
+		return;
+	}
+
+	if (ProGamerStage == 3)
+	{
+		if (Elapsed < 0.6 || !Char || !HUD) return;
+		HUD->TogglePhonePanel();
+		const bool bOpened = HUD->IsPhoneVisible();
+		HUD->SetPhoneScreen(EVidaLocaPhoneScreen::MapGps);
+		const bool bMapOk = (HUD->GetPhoneScreen() == EVidaLocaPhoneScreen::MapGps);
+		HUD->SetPhoneScreen(EVidaLocaPhoneScreen::Settings);
+		const bool bSetOk = (HUD->GetPhoneScreen() == EVidaLocaPhoneScreen::Settings);
+		HUD->TogglePhonePanel();
+		const bool bClosed = !HUD->IsPhoneVisible();
+		RecordProGamerCheck(
+			TEXT("DiegeticSmartphoneOS"),
+			bOpened && bMapOk && bSetOk && bClosed,
+			FString::Printf(TEXT("open=%d map=%d settings=%d close=%d"), bOpened ? 1 : 0, bMapOk ? 1 : 0, bSetOk ? 1 : 0, bClosed ? 1 : 0));
+
+		int32 Slots = 0, BJ = 0, Rou = 0, Poker = 0, Doors = 0, Cars = 0, Secrets = 0;
+		AVidaLocaCasinoStation* FirstPlayable = nullptr;
+		for (TActorIterator<AVidaLocaCasinoStation> It(World); It; ++It)
+		{
+			switch (It->StationType)
+			{
+			case EVidaLocaCasinoStationType::SlotMachine: ++Slots; if (!FirstPlayable) FirstPlayable = *It; break;
+			case EVidaLocaCasinoStationType::BlackjackTable: ++BJ; if (!FirstPlayable) FirstPlayable = *It; break;
+			case EVidaLocaCasinoStationType::RouletteTable: ++Rou; break;
+			case EVidaLocaCasinoStationType::PokerTable: ++Poker; break;
+			default: ++Doors; break;
+			}
+		}
+		for (TActorIterator<AWheeledVehiclePawn> It(World); It; ++It) { ++Cars; }
+		for (TActorIterator<AVidaLocaSecretDiscovery> It(World); It; ++It) { ++Secrets; }
+
+		bool bStationTestOk = true;
+		if (FirstPlayable)
+		{
+			const bool bSat = FirstPlayable->Interact(Char);
+			const bool bHudOpen = HUD->IsCasinoStationUIOpen();
+			FirstPlayable->StandUp(Char);
+			bStationTestOk = bSat && bHudOpen && !HUD->IsCasinoStationUIOpen();
+		}
+		RecordProGamerCheck(
+			TEXT("WorldActorsAndCasinoInteraction"),
+			bStationTestOk,
+			FString::Printf(TEXT("Cars=%d Secrets=%d Slots=%d BJ=%d Rou=%d Poker=%d Doors=%d StationFlow=%d"), Cars, Secrets, Slots, BJ, Rou, Poker, Doors, bStationTestOk ? 1 : 0));
+
+		WriteProGamerReportAndQuit();
+	}
+}
+
+void AVidaLocaGameMode::WriteProGamerReportAndQuit()
+{
+	bProGamerTestActive = false;
+	const FString LevelName = UGameplayStatics::GetCurrentLevelName(this, true);
+
+	TArray<float> Sorted = ProGamerFrameTimesMs;
+	Sorted.Sort();
+	double SumMs = 0.0;
+	for (float Ms : Sorted) { SumMs += Ms; }
+	const int32 Count = Sorted.Num();
+	const double AvgMs = Count > 0 ? SumMs / Count : 0.0;
+	const double MaxMs = Count > 0 ? Sorted.Last() : 0.0;
+	const double P99Ms = Count > 0 ? Sorted[FMath::Clamp(FMath::FloorToInt(Count * 0.99f), 0, Count - 1)] : 0.0;
+	const double AvgFps = AvgMs > 0.001 ? 1000.0 / AvgMs : 0.0;
+	const double MinFps = MaxMs > 0.001 ? 1000.0 / MaxMs : 0.0;
+	const double P99Fps = P99Ms > 0.001 ? 1000.0 / P99Ms : 0.0;
+
+	const FString ChecksJoined = FString::Join(ProGamerChecksJson, TEXT(","));
+	const FString ReportJson = FString::Printf(
+		TEXT("{\"level\":\"%s\",\"frames\":%d,\"avgFps\":%.1f,\"minFps\":%.1f,\"p99Fps\":%.1f,\"avgFrameMs\":%.2f,\"checks\":[%s]}"),
+		*LevelName,
+		Count,
+		AvgFps,
+		MinFps,
+		P99Fps,
+		AvgMs,
+		*ChecksJoined);
+
+	const FString OutPath = FPaths::Combine(FPaths::ProjectSavedDir(), FString::Printf(TEXT("ProGamerReport_%s.json"), *LevelName));
+	FFileHelper::SaveStringToFile(ReportJson, *OutPath);
+	UE_LOG(LogTemp, Warning, TEXT("[ProGamerTest] SAVED REPORT -> %s : %s"), *OutPath, *ReportJson);
+
+	FPlatformMisc::RequestExit(false);
 }

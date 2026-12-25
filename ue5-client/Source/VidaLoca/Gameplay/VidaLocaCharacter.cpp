@@ -61,24 +61,18 @@ AVidaLocaCharacter::AVidaLocaCharacter()
 		CharMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f));
 		CharMesh->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
 
-		static ConstructorHelpers::FObjectFinder<USkeletalMesh> MannyMesh(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny.SKM_Manny"));
-		if (MannyMesh.Succeeded())
+		static ConstructorHelpers::FObjectFinder<USkeletalMesh> MannySimple(TEXT("/Game/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+		if (MannySimple.Succeeded())
 		{
-			CharMesh->SetSkeletalMeshAsset(MannyMesh.Object);
+			CharMesh->SetSkeletalMeshAsset(MannySimple.Object);
 		}
 		else
 		{
-			static ConstructorHelpers::FObjectFinder<USkeletalMesh> QuinnMesh(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn.SKM_Quinn"));
-			if (QuinnMesh.Succeeded())
+			static ConstructorHelpers::FObjectFinder<USkeletalMesh> QuinnSimple(TEXT("/Game/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple"));
+			if (QuinnSimple.Succeeded())
 			{
-				CharMesh->SetSkeletalMeshAsset(QuinnMesh.Object);
+				CharMesh->SetSkeletalMeshAsset(QuinnSimple.Object);
 			}
-		}
-
-		static ConstructorHelpers::FClassFinder<UAnimInstance> MannyAnim(TEXT("/Game/Characters/Mannequins/Animations/ABP_Manny"));
-		if (MannyAnim.Succeeded())
-		{
-			CharMesh->SetAnimInstanceClass(MannyAnim.Class);
 		}
 	}
 

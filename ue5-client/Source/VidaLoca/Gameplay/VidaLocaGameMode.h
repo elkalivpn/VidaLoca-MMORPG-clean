@@ -17,6 +17,7 @@ public:
 	AVidaLocaGameMode();
 
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|Multiplayer")
 	TSubclassOf<AVidaLocaCharacter> RemotePlayerClass;
@@ -27,6 +28,16 @@ public:
 private:
 	UPROPERTY()
 	TMap<FString, TObjectPtr<AVidaLocaCharacter>> RemoteProxies;
+
+	// Automated native GPU playtest state (-VidaLocaProGamerTest)
+	bool bProGamerTestActive = false;
+	int32 ProGamerStage = 0;
+	double ProGamerStageStartSec = 0.0;
+	TArray<float> ProGamerFrameTimesMs;
+	TArray<FString> ProGamerChecksJson;
+	void StepProGamerTest(float DeltaSeconds);
+	void RecordProGamerCheck(const FString& Name, bool bPass, const FString& Detail);
+	void WriteProGamerReportAndQuit();
 
 	AVidaLocaHUD* ResolvePrimaryHud() const;
 
