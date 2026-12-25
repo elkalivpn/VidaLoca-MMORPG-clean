@@ -140,9 +140,6 @@ export default function DownloadPortalPage() {
   const districts = manifest?.flagshipDistricts ?? DEFAULT_DISTRICTS;
   const packageName =
     manifest?.android?.packageName ?? 'com.nexusaiholding.vidaloca';
-  const playUrl =
-    manifest?.android?.googlePlayUrl ??
-    'https://play.google.com/store/apps/details?id=com.nexusaiholding.vidaloca';
 
   return (
     <div className="min-h-screen bg-[#070709] text-zinc-100">
@@ -236,20 +233,18 @@ export default function DownloadPortalPage() {
               </p>
 
               <div className="flex flex-wrap gap-3 pt-2">
-                <a
-                  href={playUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <Link
+                  href="/login?mode=register"
                   className="bg-amber-500 px-6 py-3.5 text-xs font-black uppercase tracking-[0.2em] text-zinc-950 transition hover:bg-amber-400"
                 >
-                  Google Play · Android
-                </a>
-                <Link
-                  href="/login"
+                  Crear Cuenta / Acceso Beta Win64
+                </Link>
+                <a
+                  href="#plataformas"
                   className="border border-zinc-700 bg-zinc-950/90 px-6 py-3.5 text-xs font-bold uppercase tracking-[0.2em] text-zinc-200 transition hover:border-amber-400 hover:text-white"
                 >
-                  Crear o Acceder a Cuenta
-                </Link>
+                  Ver Requisitos PC
+                </a>
               </div>
             </div>
 
@@ -266,19 +261,24 @@ export default function DownloadPortalPage() {
         </section>
 
         {/* Platform Release Cards */}
-        <section className="space-y-6">
+        <section id="plataformas" className="scroll-mt-24 space-y-6">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.26em] text-amber-400">
-              Arquitectura Multiplataforma
+              Hoja de Ruta Multiplataforma
             </p>
             <h2 className="mt-1 font-display text-4xl uppercase tracking-wide text-white">
-              Plataformas Compatibles
+              Estado Real por Plataforma
             </h2>
           </div>
 
           <div className="grid gap-6 md:grid-cols-3">
-            <div className="border border-zinc-800 bg-[#0d0d12] p-6">
-              <div className="mb-4 h-0.5 w-12 bg-sky-400" />
+            <div className="border border-sky-500/40 bg-[#0d0d12] p-6">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="h-0.5 w-12 bg-sky-400" />
+                <span className="border border-sky-400/50 bg-sky-500/15 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-[0.2em] text-sky-300">
+                  BETA ACTIVA · WIN64
+                </span>
+              </div>
               <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-sky-400">
                 Windows 64-bit · DirectX 12
               </p>
@@ -286,41 +286,57 @@ export default function DownloadPortalPage() {
                 PC Master Build HD
               </h3>
               <ul className="mt-4 space-y-2 text-xs text-zinc-400">
-                <li>Renderizado DirectX 12 SM6 con Lumen y Nanite</li>
-                <li>GPU recomendada: RTX 3060 / RX 6700 XT o superior</li>
-                <li>Objetivos: 1080p 60 FPS / 4K Ultra</li>
+                <li>
+                  <strong className="text-zinc-200">Mínimo:</strong> GTX 1660 ·
+                  16 GB RAM · 20 GB SSD
+                </li>
+                <li>
+                  <strong className="text-zinc-200">Recomendado:</strong> RTX
+                  3060 / RX 6700 XT · 1080p 60 FPS
+                </li>
+                <li>DirectX 12 SM6 con Lumen, Nanite y Chaos Vehicles</li>
                 <li>Teclado/ratón y soporte nativo DualSense y Xbox</li>
               </ul>
             </div>
 
-            <div className="border border-zinc-800 bg-[#0d0d12] p-6">
-              <div className="mb-4 h-0.5 w-12 bg-amber-400" />
+            <div className="border border-zinc-800 bg-[#0d0d12] p-6 opacity-85">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="h-0.5 w-12 bg-amber-400" />
+                <span className="border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-300">
+                  PRÓXIMAMENTE
+                </span>
+              </div>
               <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-amber-400">
                 macOS · Apple Silicon Metal
               </p>
               <h3 className="mt-2 font-display text-3xl uppercase tracking-wide text-white">
-                Mac Metal SM6 Nativo
+                Mac Metal Nativo
               </h3>
               <ul className="mt-4 space-y-2 text-xs text-zinc-400">
-                <li>Pipeline Metal SM6 nativo sin capas de emulación</li>
-                <li>Recomendado: Apple Silicon M2 Pro o superior</li>
+                <li>Pipeline Metal nativo planificado tras la beta Win64</li>
+                <li>Objetivo: Apple Silicon M2 Pro o superior (16 GB RAM)</li>
                 <li>Misma cuenta, progresión e inventario sincronizado</li>
                 <li>Audio espacial de zona y mandos Bluetooth</li>
               </ul>
             </div>
 
-            <div className="border border-zinc-800 bg-[#0d0d12] p-6">
-              <div className="mb-4 h-0.5 w-12 bg-emerald-400" />
+            <div className="border border-zinc-800 bg-[#0d0d12] p-6 opacity-85">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="h-0.5 w-12 bg-emerald-400" />
+                <span className="border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-300">
+                  PRÓXIMAMENTE
+                </span>
+              </div>
               <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-400">
                 Android · Vulkan Mobile
               </p>
               <h3 className="mt-2 font-display text-3xl uppercase tracking-wide text-white">
-                Google Play (AAB)
+                Android (Beta Futura)
               </h3>
               <ul className="mt-4 space-y-2 text-xs text-zinc-400">
-                <li>Paquete oficial: {packageName}</li>
-                <li>Arquitectura ARM64-v8a con escalado dinámico a 60 FPS</li>
-                <li>Compatible desde Android 10 (API 29) a Android 15</li>
+                <li>Paquete reservado: {packageName}</li>
+                <li>Arquitectura ARM64-v8a con escalado dinámico</li>
+                <li>Compatible previsto Android 10+ (API 29)</li>
                 <li>HUD táctil adaptativo y soporte para mandos Bluetooth</li>
               </ul>
             </div>

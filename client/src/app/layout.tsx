@@ -128,7 +128,7 @@ const STRUCTURED_DATA = {
       featureList: [
         'Unreal Engine 5.8 con iluminación global Lumen y geometría Nanite',
         'Física vehicular Chaos Vehicles con soporte nativo de DualSense y Xbox',
-        'Facciones urbanas, economía persistente y equilibrio Zero Pay-to-Win',
+        'Facciones urbanas, economía persistente y combate limpio sin armas de pago',
         'Protección Anti-RDM, Modo Pasivo y Zonas Seguras en cada distrito',
       ],
       offers: {

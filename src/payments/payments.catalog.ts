@@ -50,7 +50,7 @@ export const PAYPAL_STORE_PRODUCTS: PayPalStoreProduct[] = [
     name: 'Pack 1.000 VidaCoins',
     subtitle: '1.000 VC · Para flota y colección VIP',
     description:
-      'Recarga de alto volumen (+33% VC/€) para desbloquear superdeportivos VIP y arsenal oro.',
+      'Recarga de alto volumen (+33% VC/€) para desbloquear superdeportivos VIP y skins doradas cosméticas.',
     amountEur: 14.99,
     currencyCode: 'EUR',
     vidaCoinsGranted: 1000,

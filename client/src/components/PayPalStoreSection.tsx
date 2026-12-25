@@ -48,7 +48,7 @@ const FALLBACK_PRODUCTS: PayPalStoreProduct[] = [
     name: 'Pack 1.000 VidaCoins',
     subtitle: '1.000 VC · Para flota y colección VIP',
     description:
-      'Recarga de alto volumen (+33% VC/€) para desbloquear superdeportivos VIP y arsenal oro.',
+      'Recarga de alto volumen (+33% VC/€) para desbloquear superdeportivos VIP y skins doradas cosméticas.',
     amountEur: 14.99,
     currencyCode: 'EUR',
     vidaCoinsGranted: 1000,
@@ -401,9 +401,10 @@ export default function PayPalStoreSection({
                 VidaCoins, Club VIP y Battle Pass
               </h2>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-zinc-400">
-                Pago directo con PayPal y acreditación automática en tu
-                personaje. Todos los objetos de combate se obtienen jugando:
-                sin ventajas de pago en tiroteos.
+                Apoya el proyecto con pago directo por PayPal y acreditación
+                automática. Cero armas de pago ni ventajas en PvP: todo el
+                armamento competitivo y los secretos legendarios se consiguen
+                jugando; el Club VIP añade cosméticos y comodidad en PvE.
               </p>
             </>
           ) : (

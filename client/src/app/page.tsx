@@ -56,9 +56,27 @@ const WORLD_CITIES: WorldCity[] = [
     title: 'Ibiza · Marina Botafoch',
     district: 'Dalt Vila · Clubes VIP',
     tag: 'Baleares · +18',
-    image: '/images/marbella-banus.jpg',
+    image: '/images/vidaloca-loading.png',
     description:
       'Superclubes frente al Mediterráneo, operaciones nocturnas de alto voltaje y control de la isla tras el atardecer.',
+  },
+];
+
+const TRAILER_CLIPS = [
+  {
+    id: 'madrid',
+    label: 'Madrid · Gran Vía',
+    src: '/clips/madrid-hero.mp4',
+  },
+  {
+    id: 'marbella',
+    label: 'Marbella · Puerto Banús',
+    src: '/clips/marbella-banus.mp4',
+  },
+  {
+    id: 'barcelona',
+    label: 'Barcelona · Gótico',
+    src: '/clips/barcelona-chase.mp4',
   },
 ];
 
@@ -67,33 +85,69 @@ const FACTIONS = [
     index: '01',
     name: 'Policía Nacional',
     role: 'Orden Urbano',
+    tagline: '«La ley tiene mi espalda»',
+    cta: 'Elijo la Ley',
     barClass: 'bg-sky-400',
     roleClass: 'text-sky-400',
-    desc: 'Patrullas de intervención rápida, sirenas prioritarias, radar de distrito y recompensas por capturas en ciudad.',
+    btnClass:
+      'border-sky-400/50 text-sky-300 hover:bg-sky-500 hover:text-zinc-950',
+    perks: [
+      'Patrullas de intervención rápida y sirenas',
+      'Radar de distrito en tiempo real',
+      'Recompensas por capturas en ciudad',
+      'Escudo Anti-RDM garantizado',
+    ],
   },
   {
     index: '02',
     name: 'Guardia Civil',
     role: 'Interceptación',
+    tagline: '«No hay autopista que me escape»',
+    cta: 'Elijo el Aire',
     barClass: 'bg-emerald-400',
     roleClass: 'text-emerald-400',
-    desc: 'Apoyo aéreo con helicópteros, control de autopistas, aduanas portuarias y cercos tácticos interurbanos.',
+    btnClass:
+      'border-emerald-400/50 text-emerald-300 hover:bg-emerald-500 hover:text-zinc-950',
+    perks: [
+      'Apoyo táctico y cercos interurbanos',
+      'Control de accesos y aduanas portuarias',
+      'Intercepción de fugas a alta velocidad',
+      'Coordinación con Policía Nacional',
+    ],
   },
   {
     index: '03',
     name: 'Sindicato',
     role: 'Calle & Mercado Negro',
+    tagline: '«La calle tiene mi nombre»',
+    cta: 'Elijo la Calle',
     barClass: 'bg-rose-500',
     roleClass: 'text-rose-400',
-    desc: 'Golpes coordinados, garajes clandestinos, rutas nocturnas de contrabando y control del mercado negro.',
+    btnClass:
+      'border-rose-500/50 text-rose-300 hover:bg-rose-500 hover:text-white',
+    perks: [
+      'Golpes coordinados y rutas nocturnas',
+      'Garajes clandestinos y mercado negro',
+      'Secretos legendarios ocultos por el mapa',
+      'Guerra fría por el control de distritos',
+    ],
   },
   {
     index: '04',
     name: 'Gremio Empresarial',
     role: 'Imperio & Flotas',
+    tagline: '«El dinero mueve la ciudad»',
+    cta: 'Elijo el Imperio',
     barClass: 'bg-amber-400',
     roleClass: 'text-amber-400',
-    desc: 'Rentas pasivas por distrito, clubes nocturnos, concesionarios exclusivos y blindaje ejecutivo.',
+    btnClass:
+      'border-amber-400/50 text-amber-300 hover:bg-amber-500 hover:text-zinc-950',
+    perks: [
+      'Rentas pasivas por distrito',
+      'Clubes VIP y concesionarios exclusivos',
+      'Acceso prioritario a mesas del Gran Casino 3D',
+      'Flotas ejecutivas y comercio P2P',
+    ],
   },
 ];
 
@@ -114,9 +168,9 @@ const ENGINE_PILLARS = [
     desc: 'Toda la economía, combates, inventarios y transacciones se validan en servidor en tiempo real, protegiendo tu progreso y el de tu clan.',
   },
   {
-    label: 'Juego Limpio +18',
-    title: 'Zero Pay-to-Win',
-    desc: 'Sin armas de pago desbalanceadas. Escudo Anti-RDM para novatos, Zonas Seguras y Modo Pasivo cuando prefieras explorar sin combate.',
+    label: 'Combate Limpio +18',
+    title: 'Sin Armas de Pago',
+    desc: 'Sin armas de pago ni ventajas en PvP. El armamento competitivo y los 12 secretos legendarios se desbloquean jugando; el VIP es transparente y puramente de apoyo/progresión PvE.',
   },
 ];
 
@@ -126,6 +180,9 @@ export default function HomePage() {
   const [mounted, setMounted] = useState(false);
   const [selectedCityId, setSelectedCityId] = useState('madrid');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [trailerOpen, setTrailerOpen] = useState(false);
+  const [activeClipId, setActiveClipId] = useState(TRAILER_CLIPS[0].id);
+  const [shareCopied, setShareCopied] = useState(false);
 
   const [ageModalOpen, setAgeModalOpen] = useState(false);
   const [ageVerified, setAgeVerified] = useState(false);
@@ -181,6 +238,29 @@ export default function HomePage() {
     );
   }
 
+  async function handleShareSite() {
+    if (typeof window === 'undefined') return;
+    const shareData = {
+      title: 'VidaLoca MMORPG (+18)',
+      text: 'España es tuya. Vívela. Mundo abierto en Unreal Engine 5.8.',
+      url: window.location.origin,
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+        return;
+      }
+      await navigator.clipboard.writeText(window.location.origin);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2400);
+    } catch {
+      // User cancelled share dialog
+    }
+  }
+
+  const activeClip =
+    TRAILER_CLIPS.find((c) => c.id === activeClipId) ?? TRAILER_CLIPS[0];
+
   function handleAuthSuccess() {
     setAuthModalOpen(false);
     const hadPendingProduct = Boolean(pendingProductNotice);
@@ -209,6 +289,64 @@ export default function HomePage() {
         onClose={() => setAuthModalOpen(false)}
         onSuccess={handleAuthSuccess}
       />
+
+      {trailerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Avance en vídeo de VidaLoca MMORPG"
+          onClick={() => setTrailerOpen(false)}
+        >
+          <div
+            className="w-full max-w-4xl overflow-hidden border border-amber-500/40 bg-[#0b0b0f] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-3.5">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-amber-400">
+                  Avance Conceptual · Distritos de España
+                </p>
+                <p className="text-xs text-zinc-400">
+                  Tráiler gameplay capturado directamente de UE 5.8 (Win64) próximamente.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTrailerOpen(false)}
+                className="border border-zinc-700 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-zinc-300 transition hover:border-amber-400 hover:text-white"
+              >
+                Cerrar ✕
+              </button>
+            </div>
+            <video
+              key={activeClip.src}
+              src={activeClip.src}
+              controls
+              autoPlay
+              muted
+              playsInline
+              className="aspect-video w-full bg-black object-cover"
+            />
+            <div className="flex flex-wrap gap-2 border-t border-zinc-800 bg-[#070709] p-3">
+              {TRAILER_CLIPS.map((clip) => (
+                <button
+                  key={clip.id}
+                  type="button"
+                  onClick={() => setActiveClipId(clip.id)}
+                  className={`border px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.16em] transition ${
+                    clip.id === activeClip.id
+                      ? 'border-amber-400 bg-amber-500 text-zinc-950'
+                      : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-600'
+                  }`}
+                >
+                  {clip.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* FLOATING AAA NAVBAR */}
       <header className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-[#070709]/70 backdrop-blur-xl">
@@ -386,48 +524,59 @@ export default function HomePage() {
           <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-14 pt-28 sm:px-8 sm:pb-20">
             <div className="max-w-2xl space-y-6">
               <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-amber-400">
-                Unreal Engine 5.8 · Mundo Abierto +18 · España
+                Unreal Engine 5.8 · Mundo Abierto +18 · 3ª Persona · España
               </p>
 
               <h1 className="font-display text-6xl uppercase leading-[0.88] tracking-wide text-white sm:text-8xl lg:text-[7.25rem]">
-                España es tuya
+                España es tuya. Vívela.
               </h1>
 
               <p className="max-w-xl text-base leading-relaxed text-zinc-200 sm:text-lg">
-                Madrid, Marbella, Barcelona e Ibiza en un mundo criminal
-                persistente. Facciones, conducción realista y economía viva en un
-                único servidor.
+                Madrid, Marbella, Barcelona e Ibiza en un único servidor
+                persistente. Conduce con física real, pelea cuerpo a cuerpo,
+                entra al Gran Casino 3D o domina la calle con tu facción.
               </p>
 
-              <div className="flex flex-wrap items-center gap-4 pt-2">
+              <div className="flex flex-wrap items-center gap-3 pt-2">
                 {hasSession ? (
                   <Link
                     href="/download"
                     className="bg-amber-500 px-8 py-4 text-xs font-black uppercase tracking-[0.22em] text-zinc-950 shadow-xl shadow-amber-500/20 transition hover:bg-amber-400"
                   >
-                    Descargar Cliente Nativo
+                    Descargar Cliente Win64
                   </Link>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => openAuth('login')}
+                    onClick={() => openAuth('register')}
                     className="bg-amber-500 px-8 py-4 text-xs font-black uppercase tracking-[0.22em] text-zinc-950 shadow-xl shadow-amber-500/20 transition hover:bg-amber-400"
                   >
-                    Crear Cuenta (+18)
+                    Acceso Anticipado Gratis
                   </button>
                 )}
 
-                <Link
-                  href="/download"
+                <button
+                  type="button"
+                  onClick={() => setTrailerOpen(true)}
                   className="border border-white/25 bg-black/45 px-7 py-4 text-xs font-bold uppercase tracking-[0.22em] text-white backdrop-blur-md transition hover:border-amber-400 hover:bg-black/70"
                 >
-                  Descargar Cliente
-                </Link>
+                  ▶ Ver Avance en Vídeo
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleShareSite();
+                  }}
+                  className="border border-zinc-700/80 bg-black/35 px-4 py-4 text-[11px] font-bold uppercase tracking-[0.18em] text-zinc-300 backdrop-blur-md transition hover:border-zinc-500 hover:text-white"
+                >
+                  {shareCopied ? 'Enlace copiado ✓' : 'Compartir'}
+                </button>
               </div>
 
               <div className="pt-4 text-[10px] font-bold uppercase tracking-[0.25em] text-zinc-400">
-                Windows DX12 &nbsp;·&nbsp; macOS Metal &nbsp;·&nbsp; Android
-                Vulkan &nbsp;·&nbsp; DualSense &amp; Xbox
+                Windows 64-bit DX12 (Beta) &nbsp;·&nbsp; macOS Metal &amp;
+                Android (Próximamente) &nbsp;·&nbsp; DualSense &amp; Xbox
               </div>
             </div>
           </div>
@@ -522,7 +671,7 @@ export default function HomePage() {
                 Elige Tu Camino
               </p>
               <h2 className="mt-1 font-display text-4xl uppercase tracking-wide text-white sm:text-6xl">
-                Cuatro Facciones en Guerra Fría
+                Cuatro Facciones. Una Sola Calle.
               </h2>
             </div>
 
@@ -542,10 +691,37 @@ export default function HomePage() {
                     <h3 className="mt-2 font-display text-3xl uppercase tracking-wide text-white">
                       {faction.name}
                     </h3>
-                    <p className="mt-3 text-xs leading-relaxed text-zinc-400">
-                      {faction.desc}
+                    <p className="mt-1.5 text-xs italic text-zinc-200">
+                      {faction.tagline}
                     </p>
+                    <ul className="mt-4 space-y-1.5 text-xs leading-relaxed text-zinc-400">
+                      {faction.perks.map((perk) => (
+                        <li key={perk}>· {perk}</li>
+                      ))}
+                    </ul>
                   </div>
+
+                  {hasSession ? (
+                    <Link
+                      href="/download"
+                      className={`mt-6 block border px-4 py-2.5 text-center text-[11px] font-black uppercase tracking-[0.18em] transition ${faction.btnClass}`}
+                    >
+                      {faction.cta}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openAuth(
+                          'register',
+                          `Crea tu cuenta gratis (+18) para unirte a ${faction.name}.`,
+                        )
+                      }
+                      className={`mt-6 w-full border px-4 py-2.5 text-[11px] font-black uppercase tracking-[0.18em] transition ${faction.btnClass}`}
+                    >
+                      {faction.cta}
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -589,6 +765,41 @@ export default function HomePage() {
                   </p>
                 </div>
               ))}
+            </div>
+
+            <div className="mt-10 border border-zinc-800 bg-[#0b0b0f] p-6 sm:p-8">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-sky-400">
+                    Requisitos PC Windows · DirectX 12
+                  </p>
+                  <h3 className="mt-1 font-display text-3xl uppercase tracking-wide text-white">
+                    Beta Activa en Win64
+                  </h3>
+                </div>
+                <span className="border border-zinc-700 bg-zinc-900 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-zinc-300">
+                  macOS Apple Silicon &amp; Android Vulkan: Próximamente
+                </span>
+              </div>
+
+              <div className="mt-5 grid gap-6 sm:grid-cols-2">
+                <div className="space-y-1.5 text-xs text-zinc-400">
+                  <p className="text-[11px] font-black uppercase tracking-[0.2em] text-zinc-200">
+                    Mínimo
+                  </p>
+                  <p>· Windows 10 / 11 64-bit (DirectX 12)</p>
+                  <p>· GPU: NVIDIA GTX 1660 / equivalente</p>
+                  <p>· Memoria: 16 GB RAM · 20 GB SSD libre</p>
+                </div>
+                <div className="space-y-1.5 text-xs text-zinc-400">
+                  <p className="text-[11px] font-black uppercase tracking-[0.2em] text-amber-300">
+                    Recomendado (1080p 60 FPS)
+                  </p>
+                  <p>· Windows 11 64-bit · Lumen &amp; Nanite activos</p>
+                  <p>· GPU: RTX 3060 / RX 6700 XT o superior</p>
+                  <p>· Mando DualSense o Xbox compatible de forma nativa</p>
+                </div>
+              </div>
             </div>
           </div>
         </section>
