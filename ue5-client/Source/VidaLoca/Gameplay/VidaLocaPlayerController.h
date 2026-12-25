@@ -7,11 +7,17 @@
 
 class UInputMappingContext;
 class UInputAction;
+class AWheeledVehiclePawn;
+class AVidaLocaCharacter;
 
 UCLASS()
 class VIDALOCA_API AVidaLocaPlayerController : public APlayerController
 {
 	GENERATED_BODY()
+
+public:
+	bool EnterGenericChaosVehicle(AVidaLocaCharacter* Driver, AWheeledVehiclePawn* ChaosVehicle);
+	bool ExitGenericChaosVehicle();
 
 protected:
 	virtual void BeginPlay() override;
@@ -58,6 +64,12 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> TogglePhoneAction;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> BackAction;
+
+	TWeakObjectPtr<AVidaLocaCharacter> StoredOnFootCharacter;
+	TWeakObjectPtr<AWheeledVehiclePawn> PossessedChaosVehicle;
+
 	void EnsureInputAssetsCreated();
 	void ApplyDefaultMappingContext() const;
 	static void AddKeyMapping(UInputMappingContext* Context, UInputAction* Action, FKey Key, bool bSwizzleYXZ, bool bNegate);
@@ -78,4 +90,5 @@ private:
 	void OnSirenTriggered();
 	void OnToggleLoginTriggered();
 	void OnTogglePhoneTriggered();
+	void OnBackTriggered();
 };

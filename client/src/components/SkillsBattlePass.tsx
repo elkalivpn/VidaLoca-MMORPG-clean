@@ -151,7 +151,7 @@ export default function SkillsBattlePass() {
     try {
       const order = await api.createPayPalOrder({
         productId: 'battle_pass_premium',
-        returnPath: '/play',
+        returnPath: '/',
         source: 'battlepass',
       });
       window.location.assign(order.approvalUrl);

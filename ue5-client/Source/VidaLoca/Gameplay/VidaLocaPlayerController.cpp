@@ -1,4 +1,5 @@
 #include "VidaLocaPlayerController.h"
+#include "ChaosVehicleMovementComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
@@ -10,6 +11,7 @@
 #include "Gameplay/VidaLocaVehiclePawn.h"
 #include "Network/VidaLocaApiSubsystem.h"
 #include "UI/VidaLocaHUD.h"
+#include "WheeledVehiclePawn.h"
 
 void AVidaLocaPlayerController::BeginPlay()
 {
@@ -56,6 +58,7 @@ void AVidaLocaPlayerController::EnsureInputAssetsCreated()
 	SirenAction = MakeAction(TEXT("IA_VidaLoca_Siren"), EInputActionValueType::Boolean);
 	ToggleLoginAction = MakeAction(TEXT("IA_VidaLoca_ToggleLogin"), EInputActionValueType::Boolean);
 	TogglePhoneAction = MakeAction(TEXT("IA_VidaLoca_TogglePhone"), EInputActionValueType::Boolean);
+	BackAction = MakeAction(TEXT("IA_VidaLoca_Back"), EInputActionValueType::Boolean);
 
 	AddKeyMapping(DefaultMappingContext, MoveAction, EKeys::W, true, false);
 	AddKeyMapping(DefaultMappingContext, MoveAction, EKeys::S, true, true);
@@ -68,11 +71,15 @@ void AVidaLocaPlayerController::EnsureInputAssetsCreated()
 	DefaultMappingContext->MapKey(FireAction, EKeys::LeftMouseButton);
 	DefaultMappingContext->MapKey(ReloadAction, EKeys::R);
 	DefaultMappingContext->MapKey(InteractAction, EKeys::E);
+	DefaultMappingContext->MapKey(InteractAction, EKeys::F);
 	DefaultMappingContext->MapKey(Weapon1Action, EKeys::One);
 	DefaultMappingContext->MapKey(Weapon2Action, EKeys::Two);
 	DefaultMappingContext->MapKey(SirenAction, EKeys::G);
 	DefaultMappingContext->MapKey(ToggleLoginAction, EKeys::F1);
+	DefaultMappingContext->MapKey(TogglePhoneAction, EKeys::Tab);
+	DefaultMappingContext->MapKey(TogglePhoneAction, EKeys::Up);
 	DefaultMappingContext->MapKey(TogglePhoneAction, EKeys::P);
+	DefaultMappingContext->MapKey(BackAction, EKeys::Escape);
 }
 
 void AVidaLocaPlayerController::AddKeyMapping(
@@ -136,6 +143,7 @@ void AVidaLocaPlayerController::SetupInputComponent()
 		EnhancedInput->BindAction(SirenAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnSirenTriggered);
 		EnhancedInput->BindAction(ToggleLoginAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnToggleLoginTriggered);
 		EnhancedInput->BindAction(TogglePhoneAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnTogglePhoneTriggered);
+		EnhancedInput->BindAction(BackAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnBackTriggered);
 	}
 
 	if (InputComponent)
@@ -156,6 +164,15 @@ void AVidaLocaPlayerController::OnMove(const FInputActionValue& Value)
 		Vehicle->ApplyThrottleAndBrake(Axis.Y);
 		Vehicle->ApplySteering(Axis.X);
 	}
+	else if (AWheeledVehiclePawn* ChaosVeh = Cast<AWheeledVehiclePawn>(GetPawn()))
+	{
+		if (UChaosVehicleMovementComponent* MoveComp = ChaosVeh->GetVehicleMovementComponent())
+		{
+			MoveComp->SetThrottleInput(Axis.Y >= 0.0f ? FMath::Clamp(Axis.Y, 0.0f, 1.0f) : 0.0f);
+			MoveComp->SetBrakeInput(Axis.Y < 0.0f ? FMath::Clamp(-Axis.Y, 0.0f, 1.0f) : 0.0f);
+			MoveComp->SetSteeringInput(FMath::Clamp(Axis.X, -1.0f, 1.0f));
+		}
+	}
 }
 
 void AVidaLocaPlayerController::OnMoveReleased(const FInputActionValue&)
@@ -164,6 +181,15 @@ void AVidaLocaPlayerController::OnMoveReleased(const FInputActionValue&)
 	{
 		Vehicle->ApplyThrottleAndBrake(0.0f);
 		Vehicle->ApplySteering(0.0f);
+	}
+	else if (AWheeledVehiclePawn* ChaosVeh = Cast<AWheeledVehiclePawn>(GetPawn()))
+	{
+		if (UChaosVehicleMovementComponent* MoveComp = ChaosVeh->GetVehicleMovementComponent())
+		{
+			MoveComp->SetThrottleInput(0.0f);
+			MoveComp->SetBrakeInput(0.0f);
+			MoveComp->SetSteeringInput(0.0f);
+		}
 	}
 }
 
@@ -178,6 +204,11 @@ void AVidaLocaPlayerController::OnLook(const FInputActionValue& Value)
 	{
 		Vehicle->AddCameraLookInput(Look);
 	}
+	else if (AWheeledVehiclePawn* ChaosVeh = Cast<AWheeledVehiclePawn>(GetPawn()))
+	{
+		ChaosVeh->AddControllerYawInput(Look.X);
+		ChaosVeh->AddControllerPitchInput(-Look.Y);
+	}
 }
 
 void AVidaLocaPlayerController::OnSprintStarted()
@@ -190,6 +221,13 @@ void AVidaLocaPlayerController::OnSprintStarted()
 	{
 		Vehicle->SetHandbrake(true);
 	}
+	else if (AWheeledVehiclePawn* ChaosVeh = Cast<AWheeledVehiclePawn>(GetPawn()))
+	{
+		if (UChaosVehicleMovementComponent* MoveComp = ChaosVeh->GetVehicleMovementComponent())
+		{
+			MoveComp->SetHandbrakeInput(true);
+		}
+	}
 }
 
 void AVidaLocaPlayerController::OnSprintCompleted()
@@ -201,6 +239,13 @@ void AVidaLocaPlayerController::OnSprintCompleted()
 	else if (AVidaLocaVehiclePawn* Vehicle = Cast<AVidaLocaVehiclePawn>(GetPawn()))
 	{
 		Vehicle->SetHandbrake(false);
+	}
+	else if (AWheeledVehiclePawn* ChaosVeh = Cast<AWheeledVehiclePawn>(GetPawn()))
+	{
+		if (UChaosVehicleMovementComponent* MoveComp = ChaosVeh->GetVehicleMovementComponent())
+		{
+			MoveComp->SetHandbrakeInput(false);
+		}
 	}
 }
 
@@ -260,6 +305,53 @@ void AVidaLocaPlayerController::OnTouchPressed(ETouchIndex::Type, FVector Locati
 	}
 }
 
+bool AVidaLocaPlayerController::EnterGenericChaosVehicle(AVidaLocaCharacter* Driver, AWheeledVehiclePawn* ChaosVehicle)
+{
+	if (!Driver || !ChaosVehicle || ChaosVehicle->GetController())
+	{
+		return false;
+	}
+
+	StoredOnFootCharacter = Driver;
+	PossessedChaosVehicle = ChaosVehicle;
+	Driver->SetDrivingChaosVehicle(ChaosVehicle);
+	Driver->SetActorHiddenInGame(true);
+	Driver->SetActorEnableCollision(false);
+	Driver->AttachToActor(ChaosVehicle, FAttachmentTransformRules::KeepWorldTransform);
+	Possess(ChaosVehicle);
+	return true;
+}
+
+bool AVidaLocaPlayerController::ExitGenericChaosVehicle()
+{
+	AVidaLocaCharacter* Driver = StoredOnFootCharacter.Get();
+	AWheeledVehiclePawn* ChaosVeh = PossessedChaosVehicle.Get();
+	if (!Driver || !ChaosVeh)
+	{
+		return false;
+	}
+
+	if (UChaosVehicleMovementComponent* MoveComp = ChaosVeh->GetVehicleMovementComponent())
+	{
+		MoveComp->SetThrottleInput(0.0f);
+		MoveComp->SetBrakeInput(0.0f);
+		MoveComp->SetSteeringInput(0.0f);
+		MoveComp->SetHandbrakeInput(true);
+	}
+
+	const FVector SafeExitLoc = ChaosVeh->GetActorTransform().TransformPosition(FVector(-60.0f, -210.0f, 100.0f));
+	Driver->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	Driver->SetActorLocationAndRotation(SafeExitLoc, FRotator(0.0f, ChaosVeh->GetActorRotation().Yaw, 0.0f));
+	Driver->SetActorHiddenInGame(false);
+	Driver->SetActorEnableCollision(true);
+	Driver->SetDrivingChaosVehicle(nullptr);
+
+	StoredOnFootCharacter.Reset();
+	PossessedChaosVehicle.Reset();
+	Possess(Driver);
+	return true;
+}
+
 void AVidaLocaPlayerController::OnInteractTriggered()
 {
 	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn()))
@@ -269,6 +361,10 @@ void AVidaLocaPlayerController::OnInteractTriggered()
 	else if (AVidaLocaVehiclePawn* Vehicle = Cast<AVidaLocaVehiclePawn>(GetPawn()))
 	{
 		Vehicle->ExitVehicle();
+	}
+	else if (PossessedChaosVehicle.IsValid())
+	{
+		ExitGenericChaosVehicle();
 	}
 }
 
@@ -331,5 +427,36 @@ void AVidaLocaPlayerController::OnTogglePhoneTriggered()
 	if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(GetHUD()))
 	{
 		HUD->TogglePhonePanel();
+	}
+}
+
+void AVidaLocaPlayerController::OnBackTriggered()
+{
+	if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(GetHUD()))
+	{
+		if (HUD->IsPhoneVisible())
+		{
+			HUD->TogglePhonePanel();
+			return;
+		}
+		if (HUD->IsCasinoStationUIOpen())
+		{
+			if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn()))
+			{
+				Char->ExitCasinoStation();
+			}
+			else
+			{
+				HUD->CloseCasinoStationUI();
+			}
+			return;
+		}
+	}
+	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn()))
+	{
+		if (Char->IsSeatedAtCasinoStation())
+		{
+			Char->ExitCasinoStation();
+		}
 	}
 }

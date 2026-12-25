@@ -3,18 +3,24 @@
 #include "AI/VidaLocaUrbanDirector.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/GameInstance.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Gameplay/VidaLocaCasinoStation.h"
+#include "Gameplay/VidaLocaPlayerController.h"
 #include "Gameplay/VidaLocaPoiActor.h"
 #include "Gameplay/VidaLocaVehiclePawn.h"
 #include "Network/VidaLocaApiSubsystem.h"
 #include "Network/VidaLocaRealtimeSubsystem.h"
 #include "NiagaraFunctionLibrary.h"
 #include "UI/VidaLocaHUD.h"
+#include "UObject/ConstructorHelpers.h"
+#include "WheeledVehiclePawn.h"
 
 AVidaLocaCharacter::AVidaLocaCharacter()
 {
@@ -36,13 +42,56 @@ AVidaLocaCharacter::AVidaLocaCharacter()
 	CameraBoom->SetupAttachment(RootComponent);
 	CameraBoom->TargetArmLength = DefaultArmLength;
 	CameraBoom->SocketOffset = DefaultSocketOffset;
+	CameraBoom->bDoCollisionTest = true;
 	CameraBoom->bUsePawnControlRotation = true;
 	CameraBoom->bEnableCameraLag = true;
 	CameraBoom->CameraLagSpeed = 12.0f;
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
+	FollowCamera->FieldOfView = BaseFov;
 	FollowCamera->bUsePawnControlRotation = false;
+
+	if (USkeletalMeshComponent* CharMesh = GetMesh())
+	{
+		CharMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -90.0f));
+		CharMesh->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
+
+		static ConstructorHelpers::FObjectFinder<USkeletalMesh> MannyMesh(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny.SKM_Manny"));
+		if (MannyMesh.Succeeded())
+		{
+			CharMesh->SetSkeletalMeshAsset(MannyMesh.Object);
+		}
+		else
+		{
+			static ConstructorHelpers::FObjectFinder<USkeletalMesh> QuinnMesh(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn.SKM_Quinn"));
+			if (QuinnMesh.Succeeded())
+			{
+				CharMesh->SetSkeletalMeshAsset(QuinnMesh.Object);
+			}
+		}
+
+		static ConstructorHelpers::FClassFinder<UAnimInstance> MannyAnim(TEXT("/Game/Characters/Mannequins/Animations/ABP_Manny"));
+		if (MannyAnim.Succeeded())
+		{
+			CharMesh->SetAnimInstanceClass(MannyAnim.Class);
+		}
+	}
+
+	EquippedWeaponMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("EquippedWeaponMesh"));
+	EquippedWeaponMesh->SetupAttachment(GetMesh(), TEXT("hand_r"));
+	EquippedWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	EquippedWeaponMesh->SetRelativeLocation(FVector(6.0f, 2.0f, -1.0f));
+	EquippedWeaponMesh->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Ar4Mesh(TEXT("/Game/FPS_Weapon_Bundle/Weapons/Meshes/AR4/SK_AR4.SK_AR4"));
+	if (Ar4Mesh.Succeeded())
+	{
+		EquippedWeaponMesh->SetSkeletalMeshAsset(Ar4Mesh.Object);
+	}
+	else
+	{
+		EquippedWeaponMesh->SetVisibility(false);
+	}
 }
 
 void AVidaLocaCharacter::Tick(float DeltaSeconds)
@@ -62,10 +111,15 @@ void AVidaLocaCharacter::Tick(float DeltaSeconds)
 
 	const float TargetArm = bIsAiming ? AimArmLength : DefaultArmLength;
 	const FVector TargetOffset = bIsAiming ? AimSocketOffset : DefaultSocketOffset;
+	const float TargetFov = bIsAiming ? 68.0f : (bIsSprinting && GetVelocity().Size2D() > 150.0f ? SprintFov : BaseFov);
 	CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, TargetArm, DeltaSeconds, 12.0f);
 	CameraBoom->SocketOffset = FMath::VInterpTo(CameraBoom->SocketOffset, TargetOffset, DeltaSeconds, 12.0f);
+	if (FollowCamera)
+	{
+		FollowCamera->SetFieldOfView(FMath::FInterpTo(FollowCamera->FieldOfView, TargetFov, DeltaSeconds, 10.0f));
+	}
 
-	if (IsLocallyControlled() && !DrivingVehicle.IsValid())
+	if (IsLocallyControlled() && !IsDrivingAnyVehicle())
 	{
 		if (UGameInstance* GI = GetGameInstance())
 		{
@@ -85,7 +139,7 @@ void AVidaLocaCharacter::Tick(float DeltaSeconds)
 
 void AVidaLocaCharacter::HandleMoveInput(const FVector2D& MoveAxis)
 {
-	if (!Controller || MoveAxis.IsNearlyZero())
+	if (!Controller || ActiveCasinoStation.IsValid() || MoveAxis.IsNearlyZero())
 	{
 		return;
 	}
@@ -100,8 +154,13 @@ void AVidaLocaCharacter::HandleMoveInput(const FVector2D& MoveAxis)
 
 void AVidaLocaCharacter::HandleLookInput(const FVector2D& LookAxis)
 {
-	AddControllerYawInput(LookAxis.X);
-	AddControllerPitchInput(-LookAxis.Y);
+	if (ActiveCasinoStation.IsValid())
+	{
+		return;
+	}
+	const float Sens = FMath::Clamp(LookSensitivity, 0.25f, 3.0f);
+	AddControllerYawInput(LookAxis.X * Sens);
+	AddControllerPitchInput(-LookAxis.Y * Sens);
 }
 
 void AVidaLocaCharacter::SetAiming(bool bEnable)
@@ -179,7 +238,7 @@ void AVidaLocaCharacter::ReloadEquippedWeapon()
 
 void AVidaLocaCharacter::FireEquippedWeapon()
 {
-	if (bIsRemoteProxy || DrivingVehicle.IsValid())
+	if (bIsRemoteProxy || IsDrivingAnyVehicle() || ActiveCasinoStation.IsValid())
 	{
 		return;
 	}
@@ -303,12 +362,41 @@ void AVidaLocaCharacter::FireEquippedWeapon()
 	AddControllerPitchInput(EquippedWeaponType == TEXT("MAGNUM") ? -1.4f : -0.55f);
 }
 
+void AVidaLocaCharacter::ExitCasinoStation()
+{
+	if (AVidaLocaCasinoStation* Station = ActiveCasinoStation.Get())
+	{
+		Station->StandUp(this);
+	}
+}
+
 void AVidaLocaCharacter::TryInteractOrEnterVehicle()
 {
-	if (AVidaLocaVehiclePawn* Vehicle = FindNearestEnterableVehicle(320.0f))
+	if (ActiveCasinoStation.IsValid())
+	{
+		ExitCasinoStation();
+		return;
+	}
+
+	if (AVidaLocaCasinoStation* Station = NearbyCasinoStation.Get())
+	{
+		Station->Interact(this);
+		return;
+	}
+
+	if (AVidaLocaVehiclePawn* Vehicle = FindNearestEnterableVehicle(360.0f))
 	{
 		Vehicle->EnterVehicle(this);
 		return;
+	}
+
+	if (AWheeledVehiclePawn* ChaosVeh = FindNearestChaosVehicle(380.0f))
+	{
+		if (AVidaLocaPlayerController* PC = Cast<AVidaLocaPlayerController>(GetController()))
+		{
+			PC->EnterGenericChaosVehicle(this, ChaosVeh);
+			return;
+		}
 	}
 
 	if (AVidaLocaPoiActor* Poi = NearbyPoi.Get())
@@ -319,15 +407,61 @@ void AVidaLocaCharacter::TryInteractOrEnterVehicle()
 
 FString AVidaLocaCharacter::GetInteractionPrompt() const
 {
-	if (AVidaLocaVehiclePawn* Vehicle = FindNearestEnterableVehicle(320.0f))
+	if (ActiveCasinoStation.IsValid())
 	{
-		return FString::Printf(TEXT("[E] Subir a %s"), *Vehicle->VehicleClass);
+		return TEXT("[Esc / E] Levantarse y caminar");
+	}
+	if (AVidaLocaCasinoStation* Station = NearbyCasinoStation.Get())
+	{
+		return Station->GetPromptText();
+	}
+	if (AVidaLocaVehiclePawn* Vehicle = FindNearestEnterableVehicle(360.0f))
+	{
+		return FString::Printf(TEXT("[E / F] Conducir %s"), *Vehicle->VehicleClass);
+	}
+	if (FindNearestChaosVehicle(380.0f))
+	{
+		return TEXT("[E / F] Conducir vehiculo");
 	}
 	if (AVidaLocaPoiActor* Poi = NearbyPoi.Get())
 	{
 		return FString::Printf(TEXT("[E] %s"), *Poi->DisplayLabel);
 	}
 	return TEXT("");
+}
+
+AWheeledVehiclePawn* AVidaLocaCharacter::FindNearestChaosVehicle(float MaxDistanceCm) const
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return nullptr;
+	}
+
+	AWheeledVehiclePawn* Closest = nullptr;
+	float BestDistSq = MaxDistanceCm * MaxDistanceCm;
+	const FVector MyLoc = GetActorLocation();
+
+	for (TActorIterator<AWheeledVehiclePawn> It(World); It; ++It)
+	{
+		AWheeledVehiclePawn* Candidate = *It;
+		if (!IsValid(Candidate) || Candidate->IsA(AVidaLocaVehiclePawn::StaticClass()))
+		{
+			continue;
+		}
+		if (Candidate->GetController())
+		{
+			continue;
+		}
+		const float DistSq = FVector::DistSquared(MyLoc, Candidate->GetActorLocation());
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Closest = Candidate;
+		}
+	}
+
+	return Closest;
 }
 
 AVidaLocaVehiclePawn* AVidaLocaCharacter::FindNearestEnterableVehicle(float MaxDistanceCm) const
@@ -398,9 +532,13 @@ void AVidaLocaCharacter::SpawnRemoteShotEffects(const FVidaLocaCombatShot& Shot)
 
 FString AVidaLocaCharacter::ResolveCurrentAnimName() const
 {
-	if (DrivingVehicle.IsValid())
+	if (IsDrivingAnyVehicle())
 	{
 		return TEXT("drive");
+	}
+	if (ActiveCasinoStation.IsValid())
+	{
+		return TEXT("idle");
 	}
 	const float Speed2D = GetVelocity().Size2D();
 	if (Speed2D < 15.0f)

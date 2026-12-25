@@ -317,6 +317,44 @@ void UVidaLocaMmoSubsystem::BlackjackAction(const FString& HandId, const FString
 	Dispatch(TEXT("Casino"), TEXT("/casino/blackjack/action"), TEXT("POST"), Body, true);
 }
 
+void UVidaLocaMmoSubsystem::PlaySlots(double Bet, const FString& Currency)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetNumberField(TEXT("bet"), Bet);
+	Body->SetStringField(TEXT("currency"), NormalizeCasinoCurrency(Currency));
+	Dispatch(TEXT("Casino"), TEXT("/casino/slots"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::FetchPokerTables()
+{
+	Dispatch(TEXT("Casino"), TEXT("/casino/poker/tables"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::JoinPokerTable(const FString& TableId)
+{
+	const FString CleanId = TableId.TrimStartAndEnd();
+	if (CleanId.IsEmpty())
+	{
+		OnMmoResponse.Broadcast(TEXT("Casino"), TEXT("/casino/poker/tables/join"), false, TEXT("tableId is required"));
+		return;
+	}
+	Dispatch(TEXT("Casino"), FString::Printf(TEXT("/casino/poker/tables/%s/join"), *CleanId), TEXT("POST"), nullptr, true);
+}
+
+// --- Story Mode (+18) ---
+void UVidaLocaMmoSubsystem::FetchStoryState()
+{
+	Dispatch(TEXT("Story"), TEXT("/story/state"), TEXT("GET"));
+}
+
+void UVidaLocaMmoSubsystem::MakeStoryChoice(const FString& ChapterId, const FString& ChoiceId)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("chapterId"), ChapterId.TrimStartAndEnd());
+	Body->SetStringField(TEXT("choiceId"), ChoiceId.TrimStartAndEnd());
+	Dispatch(TEXT("Story"), TEXT("/story/choose"), TEXT("POST"), Body, true);
+}
+
 // --- Clans & Territories ---
 void UVidaLocaMmoSubsystem::FetchMyClan()
 {

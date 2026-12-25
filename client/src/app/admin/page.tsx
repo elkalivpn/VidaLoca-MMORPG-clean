@@ -100,10 +100,10 @@ export default function AdminPage() {
           </h1>
         </div>
         <Link
-          href="/play"
+          href="/download"
           className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold hover:border-amber-400"
         >
-          ← Volver al Juego
+          ← Portal de Descargas
         </Link>
       </header>
 

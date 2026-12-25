@@ -6,6 +6,7 @@ import {
   BlackjackStartDto,
   DiceBetDto,
   RouletteBetDto,
+  SlotSpinDto,
 } from './dto/casino.dto';
 
 @Controller('casino')
@@ -29,6 +30,11 @@ export class CasinoController {
   @Post('dice')
   playDice(@Req() req: { user: { id: string } }, @Body() dto: DiceBetDto) {
     return this.casinoService.playDice(req.user.id, dto);
+  }
+
+  @Post('slots')
+  playSlots(@Req() req: { user: { id: string } }, @Body() dto: SlotSpinDto) {
+    return this.casinoService.playSlots(req.user.id, dto);
   }
 
   @Post('blackjack/start')

@@ -10,7 +10,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [initialMode, setInitialMode] = useState<'login' | 'register'>('login');
   const [referralCode, setReferralCode] = useState('');
-  const [nextPath, setNextPath] = useState('/play');
+  const [nextPath, setNextPath] = useState('/download');
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
@@ -25,7 +25,7 @@ export default function LoginPage() {
       setInitialMode('register');
     }
     const next = params.get('next');
-    if (next && next.startsWith('/')) {
+    if (next && next.startsWith('/') && !next.startsWith('/play')) {
       setNextPath(next);
     }
     const pendingProduct = sessionStorage.getItem(PENDING_PAYPAL_PRODUCT_KEY);

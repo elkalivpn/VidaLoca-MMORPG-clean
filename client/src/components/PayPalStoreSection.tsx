@@ -346,7 +346,7 @@ export default function PayPalStoreSection({
     try {
       const order = await api.createPayPalOrder({
         productId: product.id,
-        returnPath: mode === 'landing' ? '/' : '/play',
+        returnPath: '/',
         source: mode,
       });
       window.location.assign(order.approvalUrl);

@@ -19,6 +19,9 @@ import {
   CasinoCurrency,
   DiceBetDto,
   RouletteBetDto,
+  SLOT_SYMBOLS,
+  SlotSpinDto,
+  SlotSymbol,
 } from './dto/casino.dto';
 
 export interface PlayingCard {
@@ -428,6 +431,137 @@ export class CasinoService {
         outcomeNumber: roll,
         resultColor: color,
         color,
+        multiplier,
+        payout,
+        netProfit,
+        net: netProfit,
+        xpDelta,
+        xpGained: xpDelta,
+        narrative,
+        player: {
+          euros: updatedPlayer.euros,
+          vidaCoins: updatedPlayer.vidaCoins,
+          xp: updatedPlayer.xp,
+          level: updatedPlayer.level,
+        },
+      };
+    });
+  }
+
+  async playSlots(userId: string, dto: SlotSpinDto) {
+    const currency = this.resolveCurrency(dto.currency);
+
+    return this.prisma.$transaction(async (tx) => {
+      const player = await tx.player.findUnique({ where: { userId } });
+      if (!player) {
+        throw new NotFoundException('Player not found');
+      }
+      this.assertNotJailed(player.jailUntil);
+
+      const bet = this.normalizeAndValidateBet(
+        dto.bet,
+        isPlayerVipActive(player),
+        currency,
+      );
+      this.antiCheat?.assertActionCooldown(userId, 'casino_bet', 350);
+
+      await this.debitStakeTx(tx, userId, bet, currency, 'apostar');
+
+      const reelCount = SLOT_SYMBOLS.length;
+      const reels: [SlotSymbol, SlotSymbol, SlotSymbol] = [
+        SLOT_SYMBOLS[randomInt(0, reelCount)],
+        SLOT_SYMBOLS[randomInt(0, reelCount)],
+        SLOT_SYMBOLS[randomInt(0, reelCount)],
+      ];
+
+      let multiplier = 0;
+      const [r1, r2, r3] = reels;
+      if (r1 === r2 && r2 === r3) {
+        switch (r1) {
+          case '777':
+            multiplier = 15;
+            break;
+          case 'DIAMOND':
+            multiplier = 10;
+            break;
+          case 'CROWN':
+            multiplier = 7;
+            break;
+          case 'GOLD_BAR':
+            multiplier = 5;
+            break;
+          default:
+            multiplier = 3;
+            break;
+        }
+      } else {
+        const count777 = reels.filter((s) => s === '777').length;
+        const countDiamond = reels.filter((s) => s === 'DIAMOND').length;
+        if (count777 === 2 || countDiamond === 2) {
+          multiplier = 1.5;
+        }
+      }
+
+      const won = multiplier > 0;
+      const payout = won ? this.computePayout(bet, multiplier, currency) : 0;
+      const xpDelta = won ? 16 : 5;
+      const newXp = player.xp + xpDelta;
+      const calculatedLevel = calculateLevelFromXp(newXp);
+      const newLevel =
+        calculatedLevel > player.level ? calculatedLevel : player.level;
+
+      const updatedPlayer = await tx.player.update({
+        where: { id: player.id },
+        data: {
+          ...(payout > 0
+            ? currency === 'VIDACOIN'
+              ? { vidaCoins: { increment: payout } }
+              : { euros: { increment: payout } }
+            : {}),
+          xp: newXp,
+          level: newLevel,
+        },
+      });
+      await grantBattlePassXpTx(tx, player.id, xpDelta);
+
+      const reelsRef = reels.join('-');
+      await tx.transactionLog.create({
+        data: {
+          playerId: player.id,
+          type: 'SPEND',
+          amount: bet,
+          currency,
+          reason: 'CASINO:SLOTS',
+          reference: reelsRef,
+        },
+      });
+
+      if (payout > 0) {
+        await tx.transactionLog.create({
+          data: {
+            playerId: player.id,
+            type: 'EARN',
+            amount: payout,
+            currency,
+            reason: 'CASINO:SLOTS',
+            reference: `WIN:${multiplier}x:${reelsRef}`,
+          },
+        });
+      }
+
+      const netProfit =
+        currency === 'VIDACOIN' ? payout - bet : roundEuros(payout - bet);
+      const narrative = won
+        ? `[${reels.join(' | ')}] · ¡Premio x${multiplier}! Cobras ${this.formatAmount(payout, currency)}.`
+        : `[${reels.join(' | ')}] · Sin combinación ganadora.`;
+
+      return {
+        game: 'SLOTS' as const,
+        currency,
+        cashoutAllowed: false,
+        won,
+        bet,
+        reels,
         multiplier,
         payout,
         netProfit,

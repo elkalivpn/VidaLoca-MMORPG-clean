@@ -10,15 +10,15 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!token) {
-      router.replace('/login?next=/play');
+      router.replace('/login?next=/download');
       return;
     }
-    router.replace('/play');
+    router.replace('/download');
   }, [token, router]);
 
   return (
     <main className="min-h-screen flex items-center justify-center bg-zinc-950 text-zinc-100">
-      <p className="text-zinc-400">Entrando a la calle…</p>
+      <p className="text-zinc-400">Redirigiendo a descargas de Unreal Engine 5.8…</p>
       {player && <p className="sr-only">{player.displayName}</p>}
     </main>
   );

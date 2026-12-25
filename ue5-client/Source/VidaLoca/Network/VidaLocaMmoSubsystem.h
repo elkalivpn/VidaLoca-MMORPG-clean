@@ -123,6 +123,22 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
 	void BlackjackAction(const FString& HandId, const FString& Action = TEXT("HIT"));
 
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
+	void PlaySlots(double Bet, const FString& Currency = TEXT("EUR"));
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
+	void FetchPokerTables();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
+	void JoinPokerTable(const FString& TableId);
+
+	// --- Story Mode (+18) ---
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Story")
+	void FetchStoryState();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Story")
+	void MakeStoryChoice(const FString& ChapterId, const FString& ChoiceId);
+
 	// --- Clans & Territories ---
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Clans")
 	void FetchMyClan();

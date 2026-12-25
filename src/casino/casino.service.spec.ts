@@ -808,4 +808,72 @@ describe('CasinoService', () => {
       });
     });
   });
+
+  describe('playSlots', () => {
+    it('pays 15x on triple 777 and logs SPEND + EARN with cashoutAllowed=false', async () => {
+      prisma.player.findUnique.mockResolvedValue(basePlayer);
+      prisma.player.updateMany.mockResolvedValue({ count: 1 });
+      prisma.player.update.mockResolvedValue({
+        ...basePlayer,
+        euros: 6400,
+        xp: 116,
+      });
+      mockRandomInt
+        .mockReturnValueOnce(0) // '777'
+        .mockReturnValueOnce(0) // '777'
+        .mockReturnValueOnce(0); // '777'
+
+      const res = await service.playSlots('user-1', { bet: 100 });
+
+      expect(res.game).toBe('SLOTS');
+      expect(res.cashoutAllowed).toBe(false);
+      expect(res.won).toBe(true);
+      expect(res.reels).toEqual(['777', '777', '777']);
+      expect(res.multiplier).toBe(15);
+      expect(res.payout).toBe(1500);
+      expect(res.netProfit).toBe(1400);
+      expect(prisma.transactionLog.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('pays 1.5x on a pair of DIAMONDs', async () => {
+      prisma.player.findUnique.mockResolvedValue(basePlayer);
+      prisma.player.updateMany.mockResolvedValue({ count: 1 });
+      prisma.player.update.mockResolvedValue({
+        ...basePlayer,
+        euros: 5050,
+        xp: 116,
+      });
+      mockRandomInt
+        .mockReturnValueOnce(1) // 'DIAMOND'
+        .mockReturnValueOnce(4) // 'CHERRY'
+        .mockReturnValueOnce(1); // 'DIAMOND'
+
+      const res = await service.playSlots('user-1', { bet: 100 });
+
+      expect(res.won).toBe(true);
+      expect(res.multiplier).toBe(1.5);
+      expect(res.payout).toBe(150);
+    });
+
+    it('returns payout=0 on non-matching spin', async () => {
+      prisma.player.findUnique.mockResolvedValue(basePlayer);
+      prisma.player.updateMany.mockResolvedValue({ count: 1 });
+      prisma.player.update.mockResolvedValue({
+        ...basePlayer,
+        euros: 4900,
+        xp: 105,
+      });
+      mockRandomInt
+        .mockReturnValueOnce(2) // 'CROWN'
+        .mockReturnValueOnce(3) // 'GOLD_BAR'
+        .mockReturnValueOnce(4); // 'CHERRY'
+
+      const res = await service.playSlots('user-1', { bet: 100 });
+
+      expect(res.won).toBe(false);
+      expect(res.multiplier).toBe(0);
+      expect(res.payout).toBe(0);
+      expect(prisma.transactionLog.create).toHaveBeenCalledTimes(1);
+    });
+  });
 });

@@ -190,7 +190,7 @@ export default function HomePage() {
       document.getElementById('tienda')?.scrollIntoView({ behavior: 'smooth' });
       return;
     }
-    router.push('/play');
+    router.push('/download');
   }
 
   return (
@@ -256,7 +256,7 @@ export default function HomePage() {
           <div className="flex shrink-0 items-center gap-2.5">
             {hasSession && sessionPlayer ? (
               <Link
-                href="/play"
+                href="/download"
                 className="hidden shrink-0 items-center gap-2 whitespace-nowrap border border-zinc-700 bg-zinc-900/90 px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-zinc-200 transition hover:border-amber-400 sm:inline-flex"
               >
                 <span>{sessionPlayer.displayName}</span>
@@ -402,10 +402,10 @@ export default function HomePage() {
               <div className="flex flex-wrap items-center gap-4 pt-2">
                 {hasSession ? (
                   <Link
-                    href="/play"
+                    href="/download"
                     className="bg-amber-500 px-8 py-4 text-xs font-black uppercase tracking-[0.22em] text-zinc-950 shadow-xl shadow-amber-500/20 transition hover:bg-amber-400"
                   >
-                    Jugar Ahora (Web)
+                    Descargar Cliente Nativo
                   </Link>
                 ) : (
                   <button
@@ -413,7 +413,7 @@ export default function HomePage() {
                     onClick={() => openAuth('login')}
                     className="bg-amber-500 px-8 py-4 text-xs font-black uppercase tracking-[0.22em] text-zinc-950 shadow-xl shadow-amber-500/20 transition hover:bg-amber-400"
                   >
-                    Jugar Ahora (Web)
+                    Crear Cuenta (+18)
                   </button>
                 )}
 
@@ -683,10 +683,10 @@ export default function HomePage() {
               Eliminar Cuenta
             </Link>
             <Link
-              href="/play"
-              className="text-zinc-600 transition hover:text-zinc-400"
+              href="/download"
+              className="text-zinc-400 transition hover:text-amber-300"
             >
-              Vista previa web
+              Cliente Nativo UE 5.8
             </Link>
           </div>
         </div>

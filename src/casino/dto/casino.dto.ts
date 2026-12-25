@@ -74,6 +74,27 @@ export class BlackjackStartDto {
   currency?: CasinoCurrency;
 }
 
+export const SLOT_SYMBOLS = [
+  '777',
+  'DIAMOND',
+  'CROWN',
+  'GOLD_BAR',
+  'CHERRY',
+  'CHIP',
+] as const;
+export type SlotSymbol = (typeof SLOT_SYMBOLS)[number];
+
+export class SlotSpinDto {
+  @IsNumber()
+  @Min(1)
+  @Max(100000)
+  bet: number;
+
+  @IsOptional()
+  @IsIn(CASINO_CURRENCIES)
+  currency?: CasinoCurrency;
+}
+
 export class BlackjackActionDto {
   @IsString()
   @IsNotEmpty()

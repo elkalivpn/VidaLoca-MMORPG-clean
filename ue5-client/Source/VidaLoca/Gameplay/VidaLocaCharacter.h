@@ -7,9 +7,12 @@
 
 class USpringArmComponent;
 class UCameraComponent;
+class USkeletalMeshComponent;
 class UNiagaraSystem;
+class AWheeledVehiclePawn;
 class AVidaLocaPoiActor;
 class AVidaLocaVehiclePawn;
+class AVidaLocaCasinoStation;
 
 UCLASS()
 class VIDALOCA_API AVidaLocaCharacter : public ACharacter
@@ -27,6 +30,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "VidaLoca|Camera")
 	TObjectPtr<UCameraComponent> FollowCamera;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "VidaLoca|Combat")
+	TObjectPtr<USkeletalMeshComponent> EquippedWeaponMesh;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|Movement")
 	float WalkSpeed = 240.0f;
 
@@ -34,16 +40,25 @@ public:
 	float SprintSpeed = 580.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|Camera")
-	float DefaultArmLength = 260.0f;
+	float DefaultArmLength = 290.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|Camera")
-	float AimArmLength = 135.0f;
+	float AimArmLength = 145.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|Camera")
-	FVector DefaultSocketOffset = FVector(0.0f, 52.0f, 68.0f);
+	float BaseFov = 82.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|Camera")
-	FVector AimSocketOffset = FVector(0.0f, 64.0f, 72.0f);
+	float SprintFov = 90.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|Camera")
+	FVector DefaultSocketOffset = FVector(0.0f, 58.0f, 70.0f);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|Camera")
+	FVector AimSocketOffset = FVector(0.0f, 68.0f, 72.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Camera")
+	float LookSensitivity = 1.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Combat")
 	FName WeaponSocketName = TEXT("hand_r_weapon");
@@ -144,6 +159,22 @@ public:
 	void SetDrivingVehicle(AVidaLocaVehiclePawn* Vehicle) { DrivingVehicle = Vehicle; }
 	AVidaLocaVehiclePawn* GetDrivingVehicle() const { return DrivingVehicle.Get(); }
 
+	void SetDrivingChaosVehicle(AWheeledVehiclePawn* Vehicle) { DrivingChaosVehicle = Vehicle; }
+	AWheeledVehiclePawn* GetDrivingChaosVehicle() const { return DrivingChaosVehicle.Get(); }
+
+	void SetNearbyCasinoStation(AVidaLocaCasinoStation* Station) { NearbyCasinoStation = Station; }
+	AVidaLocaCasinoStation* GetNearbyCasinoStation() const { return NearbyCasinoStation.Get(); }
+
+	void EnterCasinoStation(AVidaLocaCasinoStation* Station) { ActiveCasinoStation = Station; }
+	void ClearCasinoStation() { ActiveCasinoStation.Reset(); }
+	AVidaLocaCasinoStation* GetActiveCasinoStation() const { return ActiveCasinoStation.Get(); }
+	bool IsSeatedAtCasinoStation() const { return ActiveCasinoStation.IsValid(); }
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Casino")
+	void ExitCasinoStation();
+
+	bool IsDrivingAnyVehicle() const { return DrivingVehicle.IsValid() || DrivingChaosVehicle.IsValid(); }
+
 	bool IsRemoteProxy() const { return bIsRemoteProxy; }
 	const FString& GetRemotePlayerId() const { return RemotePlayerId; }
 
@@ -162,8 +193,12 @@ private:
 
 	TWeakObjectPtr<AVidaLocaPoiActor> NearbyPoi;
 	TWeakObjectPtr<AVidaLocaVehiclePawn> DrivingVehicle;
+	TWeakObjectPtr<AWheeledVehiclePawn> DrivingChaosVehicle;
+	TWeakObjectPtr<AVidaLocaCasinoStation> NearbyCasinoStation;
+	TWeakObjectPtr<AVidaLocaCasinoStation> ActiveCasinoStation;
 
 	FString ResolveCurrentAnimName() const;
-	AVidaLocaVehiclePawn* FindNearestEnterableVehicle(float MaxDistanceCm = 320.0f) const;
+	AVidaLocaVehiclePawn* FindNearestEnterableVehicle(float MaxDistanceCm = 360.0f) const;
+	AWheeledVehiclePawn* FindNearestChaosVehicle(float MaxDistanceCm = 380.0f) const;
 	void SyncBackendWeaponByKeyword(const FString& Keyword);
 };

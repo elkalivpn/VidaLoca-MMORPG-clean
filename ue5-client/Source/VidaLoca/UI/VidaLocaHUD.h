@@ -8,6 +8,22 @@
 class UVidaLocaHudWidget;
 class UVidaLocaLoginWidget;
 class UVidaLocaPhoneWidget;
+class AVidaLocaCasinoStation;
+
+UENUM(BlueprintType)
+enum class EVidaLocaPhoneScreen : uint8
+{
+	Home,
+	MapGps,
+	Story,
+	Missions,
+	Garage,
+	ShopP2P,
+	CasinoVip,
+	Heists,
+	ClansFactions,
+	Settings,
+};
 
 USTRUCT()
 struct FVidaLocaHudFeedLine
@@ -43,6 +59,7 @@ class VIDALOCA_API AVidaLocaHUD : public AHUD
 
 public:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void DrawHUD() override;
 	virtual void NotifyHitBoxClick(FName BoxName) override;
 
@@ -60,6 +77,24 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|UI")
 	void TogglePhonePanel();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|UI")
+	void SetPhoneScreen(EVidaLocaPhoneScreen NewScreen);
+
+	UFUNCTION(BlueprintPure, Category = "VidaLoca|UI")
+	EVidaLocaPhoneScreen GetPhoneScreen() const { return ActivePhoneScreen; }
+
+	UFUNCTION(BlueprintPure, Category = "VidaLoca|UI")
+	bool IsPhoneVisible() const { return bPhoneVisible; }
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Casino")
+	void OpenCasinoStationUI(AVidaLocaCasinoStation* Station);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Casino")
+	void CloseCasinoStationUI();
+
+	UFUNCTION(BlueprintPure, Category = "VidaLoca|Casino")
+	bool IsCasinoStationUIOpen() const { return ActiveCasinoStation.IsValid(); }
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|UI")
 	void ShowHitMarker();
@@ -94,6 +129,8 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UVidaLocaPhoneWidget> ActivePhoneWidget;
 
+	TWeakObjectPtr<AVidaLocaCasinoStation> ActiveCasinoStation;
+
 	TArray<FVidaLocaHudFeedLine> FeedLines;
 	TArray<FVidaLocaChatEntry> RecentChat;
 	FString WorldEventBannerText;
@@ -102,11 +139,36 @@ private:
 	bool bLoginPanelVisible = false;
 	bool bPhoneVisible = false;
 	bool bAdultAgeConfirmed = false;
-	bool bAdultGateVisible = true;
+	bool bAdultGateVisible = false;
+	EVidaLocaPhoneScreen ActivePhoneScreen = EVidaLocaPhoneScreen::Home;
 	TArray<FVidaLocaCanvasHitBox> CanvasHitBoxes;
 
+	// Live Smartphone & Casino state populated by UVidaLocaMmoSubsystem::OnMmoResponse
+	double SelectedCasinoBet = 25.0;
+	FString SelectedCasinoCurrency = TEXT("EUR");
+	FString ActiveBlackjackHandId;
+	FString CasinoStatusBanner = TEXT("Mesa lista · Elige apuesta");
+	FString CasinoDetailLine;
+	FString LastPokerTableId;
+	FString PhoneDataSummary;
+	FString StoryChapterId;
+	FString StoryChoiceAId;
+	FString StoryChoiceBId;
+	FString StoryChoiceALabel;
+	FString StoryChoiceBLabel;
+	int32 GraphicsQualityPreset = 2; // 1=Medio, 2=Alto, 3=Epico
+
+	UFUNCTION()
+	void HandleMmoResponse(
+		const FString& AppId,
+		const FString& Endpoint,
+		bool bSuccess,
+		const FString& PayloadOrError);
+
 	void DrawTacticalOverlay();
+	void DrawMinimapRadar(UFont* Font, const FVidaLocaPlayerProfile& Profile, float ScreenW, float ScreenH);
 	void DrawSmartphoneOverlay(UFont* Font, const FVidaLocaPlayerProfile& Profile, float ScreenW, float ScreenH);
+	void DrawCasinoStationOverlay(UFont* Font, const FVidaLocaPlayerProfile& Profile, float ScreenW, float ScreenH);
 	void DrawAdultAgeGateOverlay(UFont* Font, float ScreenW, float ScreenH);
 	void RegisterTouchButton(
 		FName BoxName,
@@ -120,4 +182,6 @@ private:
 		UFont* Font,
 		float TextScale = 0.9f);
 	void ExecuteHudAction(FName BoxName);
+	void TravelToMapDirect(const FString& MapName, const FString& ZoneId);
+	void ApplyGraphicsPreset(int32 Level);
 };
