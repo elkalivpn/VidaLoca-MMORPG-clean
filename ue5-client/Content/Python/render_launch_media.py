@@ -257,14 +257,30 @@ def main():
         reel = os.path.join(OUT_ROOT, "VidaLoca_Social_Reel_9x16_1080p.mp4")
         if os.path.exists(trailer):
             summary["trailer"] = trailer
-            subprocess.run([
+            hook_vf = (
+                "crop=ih*9/16:ih,scale=1080:1920,"
+                "fade=t=in:st=0:d=0.6,"
+                "drawtext=text='VIDALOCA +18':fontcolor=gold:fontsize=64:x=(w-text_w)/2:y=120:enable='between(t,0,3.2)':shadowcolor=black:shadowx=3:shadowy=3,"
+                "drawtext=text='ESPANA REAL EN UNREAL ENGINE 5.8':fontcolor=white:fontsize=34:x=(w-text_w)/2:y=205:enable='between(t,0.3,3.5)':shadowcolor=black:shadowx=2:shadowy=2,"
+                "drawtext=text='vidaloca.nexusaiholding.com':fontcolor=gold:fontsize=38:x=(w-text_w)/2:y=h-180:enable='gte(t,3.0)':shadowcolor=black:shadowx=2:shadowy=2"
+            )
+            r_res = subprocess.run([
                 ffmpeg, "-y", "-i", trailer,
-                "-vf", "crop=ih*9/16:ih,scale=1080:1920",
+                "-vf", hook_vf,
                 "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
                 "-c:a", "copy",
                 "-movflags", "+faststart",
                 reel,
             ], check=False)
+            if r_res.returncode != 0 or not os.path.exists(reel):
+                subprocess.run([
+                    ffmpeg, "-y", "-i", trailer,
+                    "-vf", "crop=ih*9/16:ih,scale=1080:1920,fade=t=in:st=0:d=0.6",
+                    "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+                    "-c:a", "copy",
+                    "-movflags", "+faststart",
+                    reel,
+                ], check=False)
             if os.path.exists(reel):
                 summary["reel"] = reel
 

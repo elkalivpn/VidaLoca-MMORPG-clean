@@ -145,7 +145,31 @@ def tune_casino_map():
     unreal.log(f"[VidaLoca Polish] Balanced UNITLESS luxury lighting & exposure on {CASINO_MAP}")
 
 
+def tune_wet_asphalt():
+    mi_path = "/Game/Art/Materials/MI_WetAsphalt_GranVia"
+    if not unreal.EditorAssetLibrary.does_asset_exist(mi_path):
+        unreal.log_warning(f"[VidaLoca Polish] {mi_path} missing — skipping asphalt tweak")
+        return
+    mi = unreal.EditorAssetLibrary.load_asset(mi_path)
+    if not mi:
+        return
+    mel = unreal.MaterialEditingLibrary
+    for param, val in (
+        ("WetPuddleRoughness", 0.28),
+        ("DryAsphaltRoughness", 0.58),
+        ("RainClearCoat", 0.22),
+        ("SpecularReflectivity", 0.45),
+    ):
+        try:
+            mel.set_material_instance_scalar_parameter_value(mi, param, float(val))
+        except Exception:
+            pass
+    unreal.EditorAssetLibrary.save_asset(mi_path)
+    unreal.log("[VidaLoca Polish] Updated MI_WetAsphalt_GranVia roughness=0.28 / clearcoat=0.22")
+
+
 def main():
+    tune_wet_asphalt()
     tune_city_maps()
     tune_casino_map()
 

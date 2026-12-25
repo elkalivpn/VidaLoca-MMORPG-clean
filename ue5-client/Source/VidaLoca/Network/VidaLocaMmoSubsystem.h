@@ -132,6 +132,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
 	void JoinPokerTable(const FString& TableId);
 
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
+	void CreatePokerTable(const FString& Name = TEXT("Mesa VIP Madrid"), int32 BuyInVc = 0);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
+	void StartPokerTable(const FString& TableId);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
+	void PokerAction(const FString& TableId, const FString& Action = TEXT("CALL"), int32 RaiseAmount = 0);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Casino")
+	void PokerNextHand(const FString& TableId);
+
 	// --- Story Mode (+18) ---
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|MMO|Story")
 	void FetchStoryState();

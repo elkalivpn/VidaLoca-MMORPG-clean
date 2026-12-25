@@ -122,6 +122,7 @@ def spawn_point_light(actor_subsys, label: str, loc: tuple, rgb: tuple, intensit
         actor.set_actor_label(label)
         comp = actor.get_component_by_class(unreal.PointLightComponent)
         if comp:
+            try_set(comp, ("intensity_units",), unreal.LightUnits.UNITLESS)
             try_set(comp, ("intensity",), float(intensity))
             try_set(comp, ("attenuation_radius",), float(radius))
             try_set(comp, ("light_color",), unreal.Color(rgb[0], rgb[1], rgb[2], 255))
@@ -137,8 +138,8 @@ def build_casino_map():
         "gold": make_pbr_material("M_Casino_BrushedGold", (0.88, 0.68, 0.22, 1.0), 0.95, 0.22),
         "felt": make_pbr_material("M_Casino_EmeraldFelt", (0.02, 0.28, 0.14, 1.0), 0.0, 0.90),
         "mahogany": make_pbr_material("M_Casino_MahoganyWood", (0.14, 0.05, 0.03, 1.0), 0.1, 0.28),
-        "neon_gold": make_pbr_material("M_Casino_NeonGold", (1.0, 0.78, 0.24, 1.0), 0.0, 0.2, 12.0),
-        "neon_red": make_pbr_material("M_Casino_NeonCrimson", (1.0, 0.14, 0.26, 1.0), 0.0, 0.2, 10.0),
+        "neon_gold": make_pbr_material("M_Casino_NeonGold", (1.0, 0.78, 0.24, 1.0), 0.0, 0.2, 3.0),
+        "neon_red": make_pbr_material("M_Casino_NeonCrimson", (1.0, 0.14, 0.26, 1.0), 0.0, 0.2, 2.8),
     }
 
     cube_mesh = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cube.Cube")
@@ -178,7 +179,7 @@ def build_casino_map():
     for i, (lx, ly) in enumerate(((-800, 0), (0, 0), (700, 0), (1320, 0))):
         spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], f"Chandelier_Frame_{i}", (lx, ly, 780), (2.4, 2.4, 0.18))
         spawn_cylinder(actor_subsys, cyl_mesh, mats["neon_gold"], f"Chandelier_Core_{i}", (lx, ly, 760), (1.6, 1.6, 0.12))
-        spawn_point_light(actor_subsys, f"Chandelier_Light_{i}", (lx, ly, 690), (255, 224, 168), 65000.0, 2200.0)
+        spawn_point_light(actor_subsys, f"Chandelier_Light_{i}", (lx, ly, 690), (255, 224, 168), 22.0, 2000.0)
 
     # Bank of 6 Luxury 3D Slot Machines (West Wall)
     for i in range(6):
@@ -198,7 +199,7 @@ def build_casino_map():
             f"Tragaperras Royale #{i+1}",
             min_bet=25.0,
         )
-        spawn_point_light(actor_subsys, f"Slot_Glow_{i+1}", (sx, sy + 95, 195), (255, 86, 118) if i % 2 == 0 else (255, 204, 88), 6500.0, 520.0)
+        spawn_point_light(actor_subsys, f"Slot_Glow_{i+1}", (sx, sy + 95, 195), (255, 86, 118) if i % 2 == 0 else (255, 204, 88), 5.5, 480.0)
 
     # 3 Luxury Blackjack Tables (East Wing)
     for i, bx in enumerate((-620.0, 80.0, 760.0)):
@@ -224,7 +225,7 @@ def build_casino_map():
             f"Mesa Blackjack VIP #{i+1}",
             min_bet=50.0,
         )
-        spawn_point_light(actor_subsys, f"BJ_Spot_{i+1}", (bx, by, 260), (255, 232, 182), 18000.0, 900.0)
+        spawn_point_light(actor_subsys, f"BJ_Spot_{i+1}", (bx, by, 260), (255, 232, 182), 11.0, 850.0)
 
     # Grand Central Roulette Table
     spawn_cylinder(actor_subsys, cyl_mesh, mats["mahogany"], "Roulette_Base", (0, 0, 44), (2.4, 2.4, 0.88))
@@ -284,6 +285,19 @@ def build_casino_map():
     if ppv:
         ppv.set_actor_label("Casino_PostProcess_Lumen")
         try_set(ppv, ("unbound", "bUnbound"), True)
+        settings = ppv.get_editor_property("settings")
+        if settings:
+            try_set(settings, ("override_auto_exposure_method",), True)
+            try_set(settings, ("auto_exposure_method",), unreal.AutoExposureMethod.AEM_HISTOGRAM)
+            try_set(settings, ("override_auto_exposure_min_brightness",), True)
+            try_set(settings, ("auto_exposure_min_brightness",), 0.9)
+            try_set(settings, ("override_auto_exposure_max_brightness",), True)
+            try_set(settings, ("auto_exposure_max_brightness",), 1.8)
+            try_set(settings, ("override_auto_exposure_bias",), True)
+            try_set(settings, ("auto_exposure_bias",), -0.6)
+            try_set(settings, ("override_bloom_intensity",), True)
+            try_set(settings, ("bloom_intensity",), 0.16)
+            try_set(ppv, ("settings",), settings)
 
     level_subsys.save_current_level()
     unreal.log(f"[VidaLoca Casino] Saved {CASINO_MAP_PATH}")

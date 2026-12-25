@@ -162,7 +162,27 @@ bool AVidaLocaVehiclePawn::ExitVehicle()
 	ApplySteering(0.0f);
 	SetHandbrake(false);
 
-	const FVector SafeExitLoc = GetActorTransform().TransformPosition(ExitOffset);
+	FVector SafeExitLoc = GetActorTransform().TransformPosition(ExitOffset);
+	if (UWorld* World = GetWorld())
+	{
+		static const FVector CandidateOffsets[] = {
+			FVector(0.0f, -210.0f, 95.0f),
+			FVector(0.0f, 210.0f, 95.0f),
+			FVector(-260.0f, 0.0f, 110.0f),
+			FVector(0.0f, 0.0f, 220.0f),
+		};
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(VidaLocaVehExit), false, this);
+		for (const FVector& Off : CandidateOffsets)
+		{
+			const FVector TestLoc = GetActorTransform().TransformPosition(Off);
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, GetActorLocation() + FVector(0, 0, 80), TestLoc, ECC_Visibility, Params))
+			{
+				SafeExitLoc = TestLoc;
+				break;
+			}
+		}
+	}
 	Driver->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	Driver->SetActorLocationAndRotation(SafeExitLoc, FRotator(0.0f, GetActorRotation().Yaw, 0.0f));
 	Driver->SetActorHiddenInGame(false);

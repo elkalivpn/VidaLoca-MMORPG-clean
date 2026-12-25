@@ -4,6 +4,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/DamageEvents.h"
 #include "Engine/GameInstance.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
@@ -453,9 +454,56 @@ void AVidaLocaCharacter::PerformDodgeOrBlock(bool bEnable)
 	{
 		Stamina = FMath::Max(0.0f, Stamina - 16.0f);
 		DodgeCooldownEndSec = FPlatformTime::Seconds() + 0.75;
-		const FVector DodgeDir = -GetActorRightVector() * 440.0f + FVector(0.0f, 0.0f, 110.0f);
-		LaunchCharacter(DodgeDir, false, false);
+		FVector MoveDir = GetLastMovementInputVector().GetSafeNormal2D();
+		if (MoveDir.IsNearlyZero())
+		{
+			MoveDir = -GetActorForwardVector().GetSafeNormal2D();
+		}
+		const FVector DodgeImpulse = MoveDir * 480.0f + FVector(0.0f, 0.0f, 115.0f);
+		LaunchCharacter(DodgeImpulse, false, false);
 	}
+}
+
+float AVidaLocaCharacter::TakeDamage(
+	float DamageAmount,
+	FDamageEvent const& DamageEvent,
+	AController* EventInstigator,
+	AActor* DamageCauser)
+{
+	const float Actual = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	if (Actual <= 0.0f || bIsRemoteProxy)
+	{
+		return 0.0f;
+	}
+
+	const float FinalDmg = bIsBlocking ? (Actual * 0.35f) : Actual;
+	PlayerHealth = FMath::Max(0.0f, PlayerHealth - FinalDmg);
+
+	if (UVidaLocaEffectsSubsystem* Fx = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVidaLocaEffectsSubsystem>() : nullptr)
+	{
+		if (bIsBlocking)
+		{
+			Fx->ApplyCameraPunch(GetWorld(), -0.6f, 0.0f, FLinearColor(0.28f, 0.72f, 1.0f, 0.22f), 0.14f);
+		}
+		else
+		{
+			Fx->PlayBloodHit(GetWorld(), GetActorLocation());
+			Fx->ApplyCameraPunch(GetWorld(), -1.6f, FMath::FRandRange(-1.0f, 1.0f), FLinearColor(0.92f, 0.10f, 0.14f, 0.28f), 0.18f);
+		}
+	}
+
+	if (PlayerHealth <= 0.0f)
+	{
+		PlayerHealth = MaxPlayerHealth;
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(PC->GetHUD()))
+			{
+				HUD->PushNarrativeFeed(TEXT("Has caido en combate — reanimado en el distrito."), true);
+			}
+		}
+	}
+	return FinalDmg;
 }
 
 void AVidaLocaCharacter::ExecuteMeleeSweep(float Damage, float RangeCm, float KnockbackSpeed, float UpLift, bool bHeavyKick, const FString& MoveLabel)
@@ -626,6 +674,10 @@ void AVidaLocaCharacter::FireEquippedWeapon()
 		{
 			const FVector PelletDir = FMath::VRandCone(BaseAimDir, SpreadRad);
 			const FVector TraceEnd = TraceStart + PelletDir * 9000.0f;
+			if (BulletTracerVfx && World)
+			{
+				UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, BulletTracerVfx, MuzzleLoc, PelletDir.Rotation());
+			}
 			FHitResult Hit;
 			if (!World || !World->LineTraceSingleByChannel(Hit, TraceStart, TraceEnd, ECC_Visibility, QueryParams))
 			{

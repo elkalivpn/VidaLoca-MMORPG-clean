@@ -12,9 +12,9 @@ class VIDALOCA_API UVidaLocaExplorationSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
-	static constexpr int32 GridSize = 16;
-	static constexpr float WorldMinCm = -4800.0f;
-	static constexpr float WorldMaxCm = 4800.0f;
+	static constexpr int32 GridSize = 32;
+	static constexpr float WorldMinCm = -16000.0f;
+	static constexpr float WorldMaxCm = 16000.0f;
 	static constexpr int32 TotalWorldSecrets = 12;
 
 	UPROPERTY(BlueprintAssignable, Category = "VidaLoca|Exploration")

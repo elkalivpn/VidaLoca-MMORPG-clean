@@ -25,6 +25,7 @@ public:
 	AVidaLocaCharacter();
 
 	virtual void Tick(float DeltaSeconds) override;
+	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, class AController* EventInstigator, AActor* DamageCauser) override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "VidaLoca|Camera")
 	TObjectPtr<USpringArmComponent> CameraBoom;
@@ -123,6 +124,12 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Melee")
 	bool bIsBlocking = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	float PlayerHealth = 100.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|Combat")
+	float MaxPlayerHealth = 100.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|VFX")
 	TObjectPtr<UNiagaraSystem> MuzzleFlashVfx;

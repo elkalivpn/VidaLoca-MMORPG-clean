@@ -163,6 +163,7 @@ private:
 	FString CasinoDetailLine;
 	FString LastPokerTableId;
 	FString PhoneDataSummary;
+	TArray<FString> PhoneListLines;
 	FString StoryChapterId;
 	FString StoryChoiceAId;
 	FString StoryChoiceBId;

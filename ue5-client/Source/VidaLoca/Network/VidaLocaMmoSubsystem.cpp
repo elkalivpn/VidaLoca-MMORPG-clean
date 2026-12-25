@@ -341,6 +341,42 @@ void UVidaLocaMmoSubsystem::JoinPokerTable(const FString& TableId)
 	Dispatch(TEXT("Casino"), FString::Printf(TEXT("/casino/poker/tables/%s/join"), *CleanId), TEXT("POST"), nullptr, true);
 }
 
+void UVidaLocaMmoSubsystem::CreatePokerTable(const FString& Name, int32 BuyInVc)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("name"), Name.TrimStartAndEnd());
+	Body->SetNumberField(TEXT("buyInVidaCoins"), FMath::Max(0, BuyInVc));
+	Body->SetNumberField(TEXT("maxPlayers"), 6);
+	Dispatch(TEXT("Casino"), TEXT("/casino/poker/tables"), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::StartPokerTable(const FString& TableId)
+{
+	const FString CleanId = TableId.TrimStartAndEnd();
+	if (CleanId.IsEmpty()) return;
+	Dispatch(TEXT("Casino"), FString::Printf(TEXT("/casino/poker/tables/%s/start"), *CleanId), TEXT("POST"), nullptr, true);
+}
+
+void UVidaLocaMmoSubsystem::PokerAction(const FString& TableId, const FString& Action, int32 RaiseAmount)
+{
+	const FString CleanId = TableId.TrimStartAndEnd();
+	if (CleanId.IsEmpty()) return;
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("action"), Action.TrimStartAndEnd().ToUpper());
+	if (RaiseAmount > 0)
+	{
+		Body->SetNumberField(TEXT("amount"), RaiseAmount);
+	}
+	Dispatch(TEXT("Casino"), FString::Printf(TEXT("/casino/poker/tables/%s/action"), *CleanId), TEXT("POST"), Body, true);
+}
+
+void UVidaLocaMmoSubsystem::PokerNextHand(const FString& TableId)
+{
+	const FString CleanId = TableId.TrimStartAndEnd();
+	if (CleanId.IsEmpty()) return;
+	Dispatch(TEXT("Casino"), FString::Printf(TEXT("/casino/poker/tables/%s/next-hand"), *CleanId), TEXT("POST"), nullptr, true);
+}
+
 // --- Story Mode (+18) ---
 void UVidaLocaMmoSubsystem::FetchStoryState()
 {

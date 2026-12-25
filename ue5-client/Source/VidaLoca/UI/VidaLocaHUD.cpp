@@ -385,21 +385,38 @@ void AVidaLocaHUD::HandleMmoResponse(
 	if (Endpoint == TEXT("/casino/poker/tables"))
 	{
 		const TArray<TSharedPtr<FJsonValue>>* Tables = nullptr;
-		if (Root->TryGetArrayField(TEXT("data"), Tables) && Tables && Tables->Num() > 0)
+		if (Data.IsValid()) { Data->TryGetArrayField(TEXT("tables"), Tables); }
+		if (!Tables) { Root->TryGetArrayField(TEXT("tables"), Tables); }
+		if (!Tables) { Root->TryGetArrayField(TEXT("data"), Tables); }
+		if (Tables && Tables->Num() > 0)
 		{
 			const TSharedPtr<FJsonObject> First = (*Tables)[0]->AsObject();
 			if (First.IsValid())
 			{
 				First->TryGetStringField(TEXT("id"), LastPokerTableId);
 				FString Title;
-				First->TryGetStringField(TEXT("name"), Title);
-				CasinoStatusBanner = FString::Printf(TEXT("Poker PvP: %d mesa(s) · %s"), Tables->Num(), *Title);
+				if (!First->TryGetStringField(TEXT("name"), Title))
+				{
+					First->TryGetStringField(TEXT("title"), Title);
+				}
+				CasinoStatusBanner = FString::Printf(TEXT("Poker PvP: %d mesa(s) · %s"), Tables->Num(), *Title.Left(32));
 				PhoneDataSummary = CasinoStatusBanner;
 				return;
 			}
 		}
-		CasinoStatusBanner = TEXT("Poker PvP: sin mesas activas (crea una en sala)");
+		CasinoStatusBanner = TEXT("Poker PvP: sin mesas activas — pulsa CREAR MESA");
 		PhoneDataSummary = CasinoStatusBanner;
+		return;
+	}
+
+	if (Endpoint == TEXT("/casino/poker/tables/create") || Endpoint.EndsWith(TEXT("/start")) || Endpoint.EndsWith(TEXT("/action")) || Endpoint.EndsWith(TEXT("/next-hand")))
+	{
+		FString NewId;
+		if (Data->TryGetStringField(TEXT("id"), NewId) && !NewId.IsEmpty()) { LastPokerTableId = NewId; }
+		FString Status;
+		Data->TryGetStringField(TEXT("status"), Status);
+		CasinoStatusBanner = Status.IsEmpty() ? TEXT("Accion Poker PvP enviada") : FString::Printf(TEXT("Poker PvP · Estado: %s"), *Status);
+		CasinoDetailLine = TEXT("Fichas virtuales (cashoutAllowed: false).");
 		return;
 	}
 
@@ -442,7 +459,37 @@ void AVidaLocaHUD::HandleMmoResponse(
 		return;
 	}
 
-	PhoneDataSummary = FString::Printf(TEXT("%s sincronizado OK"), *AppId);
+	PhoneListLines.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+	static const TCHAR* ArrayKeys[] = { TEXT("items"), TEXT("templates"), TEXT("vehicles"), TEXT("heists"), TEXT("territories"), TEXT("factions"), TEXT("listings"), TEXT("data") };
+	for (const TCHAR* Key : ArrayKeys)
+	{
+		if (Data.IsValid() && Data->TryGetArrayField(Key, Arr) && Arr) { break; }
+		if (Root->TryGetArrayField(Key, Arr) && Arr) { break; }
+	}
+	if (Arr && Arr->Num() > 0)
+	{
+		PhoneDataSummary = FString::Printf(TEXT("%s: %d elemento(s) en vivo"), *AppId, Arr->Num());
+		for (int32 i = 0; i < FMath::Min(5, Arr->Num()); ++i)
+		{
+			if (const TSharedPtr<FJsonObject> Obj = (*Arr)[i]->AsObject())
+			{
+				FString Name;
+				if (!Obj->TryGetStringField(TEXT("name"), Name) && !Obj->TryGetStringField(TEXT("title"), Name) && !Obj->TryGetStringField(TEXT("displayName"), Name))
+				{
+					Obj->TryGetStringField(TEXT("id"), Name);
+				}
+				if (!Name.IsEmpty())
+				{
+					PhoneListLines.Add(Name.Left(30));
+				}
+			}
+		}
+	}
+	else
+	{
+		PhoneDataSummary = FString::Printf(TEXT("%s sincronizado OK"), *AppId);
+	}
 }
 
 bool AVidaLocaHUD::HandleScreenTap(const FVector2D& ScreenPosition)
@@ -578,7 +625,11 @@ void AVidaLocaHUD::ExecuteHudAction(FName BoxName)
 			if (BoxName == FName(TEXT("HitBox_Rou_Odd"))) { Mmo->PlayRoulette(SelectedCasinoBet, TEXT("ODD"), -1, SelectedCasinoCurrency); return; }
 			if (BoxName == FName(TEXT("HitBox_Rou_Zero"))) { Mmo->PlayRoulette(SelectedCasinoBet, TEXT("GREEN"), 0, SelectedCasinoCurrency); return; }
 			if (BoxName == FName(TEXT("HitBox_Poker_Refresh"))) { Mmo->FetchPokerTables(); return; }
+			if (BoxName == FName(TEXT("HitBox_Poker_Create"))) { Mmo->CreatePokerTable(TEXT("Mesa VIP Madrid"), 0); return; }
 			if (BoxName == FName(TEXT("HitBox_Poker_Join")) && !LastPokerTableId.IsEmpty()) { Mmo->JoinPokerTable(LastPokerTableId); return; }
+			if (BoxName == FName(TEXT("HitBox_Poker_Start")) && !LastPokerTableId.IsEmpty()) { Mmo->StartPokerTable(LastPokerTableId); return; }
+			if (BoxName == FName(TEXT("HitBox_Poker_Call")) && !LastPokerTableId.IsEmpty()) { Mmo->PokerAction(LastPokerTableId, TEXT("CALL"), 0); return; }
+			if (BoxName == FName(TEXT("HitBox_Poker_Fold")) && !LastPokerTableId.IsEmpty()) { Mmo->PokerAction(LastPokerTableId, TEXT("FOLD"), 0); return; }
 		}
 	}
 
@@ -1106,9 +1157,22 @@ void AVidaLocaHUD::DrawCasinoStationOverlay(UFont* Font, const FVidaLocaPlayerPr
 	}
 	else if (Station->StationType == EVidaLocaCasinoStationType::PokerTable)
 	{
-		RegisterTouchButton(FName(TEXT("HitBox_Poker_Refresh")), X, RowY, 200.0f, 36.0f, TEXT("VER MESAS PvP"), FLinearColor(0.06f, 0.24f, 0.36f, 0.95f), FLinearColor(0.28f, 0.82f, 1.0f, 1.0f), Font, 0.86f);
-		RegisterTouchButton(FName(TEXT("HitBox_Poker_Join")), X + 212.0f, RowY, 220.0f, 36.0f, TEXT("UNIRSE MESA FREEROLL"), FLinearColor(0.42f, 0.26f, 0.04f, 0.95f), FLinearColor(1.0f, 0.82f, 0.24f, 1.0f), Font, 0.84f);
+		RegisterTouchButton(FName(TEXT("HitBox_Poker_Refresh")), X, RowY, 128.0f, 36.0f, TEXT("VER MESAS"), FLinearColor(0.06f, 0.24f, 0.36f, 0.95f), FLinearColor(0.28f, 0.82f, 1.0f, 1.0f), Font, 0.78f);
+		RegisterTouchButton(FName(TEXT("HitBox_Poker_Create")), X + 134.0f, RowY, 166.0f, 36.0f, TEXT("CREAR FREEROLL"), FLinearColor(0.42f, 0.26f, 0.04f, 0.95f), FLinearColor(1.0f, 0.82f, 0.24f, 1.0f), Font, 0.78f);
+		RegisterTouchButton(FName(TEXT("HitBox_Poker_Join")), X + 306.0f, RowY, 110.0f, 36.0f, TEXT("UNIRSE"), FLinearColor(0.08f, 0.32f, 0.18f, 0.95f), FLinearColor(0.28f, 0.92f, 0.52f, 1.0f), Font, 0.78f);
+		RegisterTouchButton(FName(TEXT("HitBox_Poker_Start")), X + 422.0f, RowY, 110.0f, 36.0f, TEXT("INICIAR"), FLinearColor(0.18f, 0.14f, 0.36f, 0.95f), FLinearColor(0.65f, 0.52f, 0.98f, 1.0f), Font, 0.78f);
+		RegisterTouchButton(FName(TEXT("HitBox_Poker_Call")), X + 538.0f, RowY, 128.0f, 36.0f, TEXT("CHECK/CALL"), FLinearColor(0.08f, 0.24f, 0.18f, 0.95f), FLinearColor(0.32f, 0.9f, 0.62f, 1.0f), Font, 0.76f);
+		RegisterTouchButton(FName(TEXT("HitBox_Poker_Fold")), X + 672.0f, RowY, 92.0f, 36.0f, TEXT("FOLD"), FLinearColor(0.34f, 0.06f, 0.08f, 0.95f), FLinearColor(0.95f, 0.28f, 0.32f, 1.0f), Font, 0.76f);
 	}
+
+	// Permanent DGOJ-safe virtual chips compliance banner
+	DrawText(
+		TEXT("Sin dinero real · Fichas virtuales sin retirada (+18)"),
+		FLinearColor(0.72f, 0.78f, 0.86f, 0.88f),
+		BarX + BarW - 340.0f,
+		BarY + 42.0f,
+		Font,
+		0.72f);
 }
 
 void AVidaLocaHUD::DrawSmartphoneOverlay(UFont* Font, const FVidaLocaPlayerProfile& Profile, float ScreenW, float ScreenH)
@@ -1254,9 +1318,19 @@ void AVidaLocaHUD::DrawSmartphoneOverlay(UFont* Font, const FVidaLocaPlayerProfi
 	}
 	else
 	{
-		DrawText(TEXT("SINCRONIZADO EN VIVO"), FLinearColor(0.28f, 0.88f, 0.52f, 1.0f), PhoneX + 18.0f, PhoneY + 128.0f, Font, 0.9f);
-		DrawText(PhoneDataSummary, FLinearColor::White, PhoneX + 18.0f, PhoneY + 166.0f, Font, 0.82f);
-		DrawText(TEXT("Todo conectado al backend seguro\nvidaloca-api.nexusaiholding.com"), FLinearColor(0.68f, 0.74f, 0.82f, 0.9f), PhoneX + 18.0f, PhoneY + 216.0f, Font, 0.78f);
+		DrawText(TEXT("DATOS EN VIVO"), FLinearColor(0.28f, 0.88f, 0.52f, 1.0f), PhoneX + 18.0f, PhoneY + 128.0f, Font, 0.9f);
+		DrawText(PhoneDataSummary, FLinearColor::White, PhoneX + 18.0f, PhoneY + 158.0f, Font, 0.8f);
+		float LineY = PhoneY + 194.0f;
+		for (int32 i = 0; i < PhoneListLines.Num(); ++i)
+		{
+			DrawRect(FLinearColor(0.08f, 0.09f, 0.14f, 0.9f), PhoneX + 18.0f, LineY - 2.0f, PhoneW - 36.0f, 30.0f);
+			DrawText(FString::Printf(TEXT("%d. %s"), i + 1, *PhoneListLines[i]), FLinearColor(0.88f, 0.92f, 0.97f, 0.95f), PhoneX + 26.0f, LineY + 5.0f, Font, 0.78f);
+			LineY += 36.0f;
+		}
+		if (PhoneListLines.Num() == 0)
+		{
+			DrawText(TEXT("Pulsa [E] o conecta sesion +18\npara cargar el catalogo completo."), FLinearColor(0.68f, 0.74f, 0.82f, 0.9f), PhoneX + 18.0f, LineY + 12.0f, Font, 0.76f);
+		}
 	}
 
 	// Bottom home bar indicator

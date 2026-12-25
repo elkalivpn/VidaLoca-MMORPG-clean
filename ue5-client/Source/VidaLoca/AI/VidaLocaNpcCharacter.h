@@ -80,6 +80,7 @@ private:
 	FVector FleeSource = FVector::ZeroVector;
 	double NextWaypointPickSec = 0.0;
 	double FleeExpiresSec = 0.0;
+	double LastNpcAttackSec = -10.0;
 
 	void PickNextPatrolGoal();
 	void SteerTowardDirection(const FVector& WorldDir, float SpeedScale = 1.0f);

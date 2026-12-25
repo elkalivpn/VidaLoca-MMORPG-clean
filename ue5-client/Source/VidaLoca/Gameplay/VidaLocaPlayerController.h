@@ -95,6 +95,9 @@ private:
 
 	TWeakObjectPtr<AVidaLocaCharacter> StoredOnFootCharacter;
 	TWeakObjectPtr<AWheeledVehiclePawn> PossessedChaosVehicle;
+	float LastChaosSpeedKmh = 0.0f;
+	double LastChaosCrashSfxSec = -10.0;
+	double LastChaosDriftSfxSec = -10.0;
 
 	void EnsureInputAssetsCreated();
 	void ApplyDefaultMappingContext() const;

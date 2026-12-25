@@ -13,6 +13,7 @@
 #include "Gameplay/VidaLocaVehiclePawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Network/VidaLocaApiSubsystem.h"
+#include "Network/VidaLocaRealtimeSubsystem.h"
 #include "UI/VidaLocaHUD.h"
 #include "WheeledVehiclePawn.h"
 
@@ -54,6 +55,40 @@ void AVidaLocaPlayerController::BeginPlay()
 void AVidaLocaPlayerController::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	// Sync, drift & crash SFX on generic AWheeledVehiclePawn (Matrix Awakens cars)
+	if (AWheeledVehiclePawn* ChaosVeh = PossessedChaosVehicle.Get())
+	{
+		const FVector Vel = ChaosVeh->GetVelocity();
+		const float SpeedKmh = Vel.Size2D() * 0.036f;
+		const double NowSec = FPlatformTime::Seconds();
+		if (LastChaosSpeedKmh >= 38.0f && (LastChaosSpeedKmh - SpeedKmh) >= 28.0f && (NowSec - LastChaosCrashSfxSec) >= 0.5)
+		{
+			LastChaosCrashSfxSec = NowSec;
+			if (UVidaLocaEffectsSubsystem* Fx = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVidaLocaEffectsSubsystem>() : nullptr)
+			{
+				Fx->PlayVehicleCrash(GetWorld(), ChaosVeh->GetActorLocation(), LastChaosSpeedKmh);
+			}
+		}
+		const float LatSpeed = FMath::Abs(FVector::DotProduct(ChaosVeh->GetActorRightVector(), Vel));
+		const bool bDrifting = SpeedKmh > 25.0f && LatSpeed > 260.0f;
+		if (bDrifting && (NowSec - LastChaosDriftSfxSec) >= 1.2)
+		{
+			LastChaosDriftSfxSec = NowSec;
+			if (UVidaLocaEffectsSubsystem* Fx = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVidaLocaEffectsSubsystem>() : nullptr)
+			{
+				Fx->PlayVehicleDrift(GetWorld(), ChaosVeh->GetActorLocation());
+			}
+		}
+		LastChaosSpeedKmh = SpeedKmh;
+		if (UVidaLocaRealtimeSubsystem* Rt = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVidaLocaRealtimeSubsystem>() : nullptr)
+		{
+			if (Rt->IsConnected())
+			{
+				Rt->SendPlayerMove(ChaosVeh->GetActorLocation(), ChaosVeh->GetActorRotation().Yaw, TEXT("drive"), ChaosVeh->GetName(), TEXT("CHAOS"), bDrifting);
+			}
+		}
+	}
 
 	if (!bIntroFlyInActive)
 	{
@@ -222,7 +257,7 @@ void AVidaLocaPlayerController::SetupInputComponent()
 		EnhancedInput->BindAction(SprintAction, ETriggerEvent::Completed, this, &AVidaLocaPlayerController::OnSprintCompleted);
 		EnhancedInput->BindAction(AimAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnAimStarted);
 		EnhancedInput->BindAction(AimAction, ETriggerEvent::Completed, this, &AVidaLocaPlayerController::OnAimCompleted);
-		EnhancedInput->BindAction(FireAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnFireTriggered);
+		EnhancedInput->BindAction(FireAction, ETriggerEvent::Triggered, this, &AVidaLocaPlayerController::OnFireTriggered);
 		EnhancedInput->BindAction(ReloadAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnReloadTriggered);
 		EnhancedInput->BindAction(InteractAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnInteractTriggered);
 		EnhancedInput->BindAction(Weapon1Action, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnWeapon1Triggered);
@@ -435,7 +470,28 @@ bool AVidaLocaPlayerController::ExitGenericChaosVehicle()
 		MoveComp->SetHandbrakeInput(true);
 	}
 
-	const FVector SafeExitLoc = ChaosVeh->GetActorTransform().TransformPosition(FVector(-60.0f, -210.0f, 100.0f));
+	FVector SafeExitLoc = ChaosVeh->GetActorTransform().TransformPosition(FVector(-60.0f, -210.0f, 100.0f));
+	if (UWorld* World = GetWorld())
+	{
+		static const FVector Offsets[] = {
+			FVector(0.0f, -220.0f, 100.0f),
+			FVector(0.0f, 220.0f, 100.0f),
+			FVector(-280.0f, 0.0f, 110.0f),
+			FVector(0.0f, 0.0f, 230.0f),
+		};
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(VidaLocaChaosExit), false, ChaosVeh);
+		for (const FVector& Off : Offsets)
+		{
+			const FVector TestLoc = ChaosVeh->GetActorTransform().TransformPosition(Off);
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, ChaosVeh->GetActorLocation() + FVector(0, 0, 80), TestLoc, ECC_Visibility, Params))
+			{
+				SafeExitLoc = TestLoc;
+				break;
+			}
+		}
+	}
+	LastChaosSpeedKmh = 0.0f;
 	Driver->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	Driver->SetActorLocationAndRotation(SafeExitLoc, FRotator(0.0f, ChaosVeh->GetActorRotation().Yaw, 0.0f));
 	Driver->SetActorHiddenInGame(false);

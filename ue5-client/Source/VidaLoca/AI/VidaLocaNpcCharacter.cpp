@@ -4,6 +4,8 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Gameplay/VidaLocaEffectsSubsystem.h"
+#include "Kismet/GameplayStatics.h"
 
 AVidaLocaNpcCharacter::AVidaLocaNpcCharacter()
 {
@@ -197,6 +199,26 @@ void AVidaLocaNpcCharacter::Tick(float DeltaSeconds)
 			BehaviorState = EVidaLocaNpcBehavior::Engage;
 			const FVector StrafeDir = FVector::CrossProduct(ToTarget.GetSafeNormal2D(), FVector::UpVector);
 			SteerTowardDirection(StrafeDir, 0.55f);
+
+			const bool bIsArmed = (NpcRole == EVidaLocaNpcRole::PoliceOfficer || NpcRole == EVidaLocaNpcRole::SwatUnit);
+			const float AttackRange = bIsArmed ? EngageRangeCm : 185.0f;
+			if (Dist2D <= AttackRange && (Now - LastNpcAttackSec) >= 1.35)
+			{
+				LastNpcAttackSec = Now;
+				const float Dmg = bIsArmed ? 12.0f : 10.0f;
+				UGameplayStatics::ApplyDamage(PursuitTarget.Get(), Dmg, GetController(), this, nullptr);
+				if (UVidaLocaEffectsSubsystem* Fx = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVidaLocaEffectsSubsystem>() : nullptr)
+				{
+					if (bIsArmed)
+					{
+						Fx->PlayGunshot(GetWorld(), GetActorLocation() + FVector(0, 0, 50), EVidaLocaWeaponCategory::Pistol);
+					}
+					else
+					{
+						Fx->PlayMeleeImpact(GetWorld(), PursuitTarget->GetActorLocation(), false);
+					}
+				}
+			}
 		}
 		return;
 	}
