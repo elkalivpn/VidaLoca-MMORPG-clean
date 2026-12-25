@@ -144,6 +144,19 @@ void AVidaLocaNpcCharacter::ApplyLocalDamage(float DamageAmount, AActor* DamageC
 	}
 }
 
+void AVidaLocaNpcCharacter::ApplyMeleeHit(float DamageAmount, const FVector& KnockbackImpulse, AActor* InstigatorActor)
+{
+	if (bIsDead)
+	{
+		return;
+	}
+	if (!KnockbackImpulse.IsNearlyZero())
+	{
+		LaunchCharacter(KnockbackImpulse, true, true);
+	}
+	ApplyLocalDamage(DamageAmount, InstigatorActor);
+}
+
 void AVidaLocaNpcCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);

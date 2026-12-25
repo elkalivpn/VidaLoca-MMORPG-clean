@@ -21,6 +21,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupInputComponent() override;
 	virtual void OnPossess(APawn* InPawn) override;
 
@@ -67,6 +68,31 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> BackAction;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> MeleeLightAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> MeleeKickAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> DodgeBlockAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> Weapon0Action;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> Weapon3Action;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> Weapon4Action;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> Weapon5Action;
+
+	bool bIntroFlyInActive = false;
+	float IntroElapsedSec = 0.0f;
+	static constexpr float IntroDurationSec = 3.8f;
+
 	TWeakObjectPtr<AVidaLocaCharacter> StoredOnFootCharacter;
 	TWeakObjectPtr<AWheeledVehiclePawn> PossessedChaosVehicle;
 
@@ -91,4 +117,13 @@ private:
 	void OnToggleLoginTriggered();
 	void OnTogglePhoneTriggered();
 	void OnBackTriggered();
+	void OnMeleeLightTriggered();
+	void OnMeleeKickTriggered();
+	void OnDodgeBlockStarted();
+	void OnDodgeBlockCompleted();
+	void OnWeapon0Triggered();
+	void OnWeapon3Triggered();
+	void OnWeapon4Triggered();
+	void OnWeapon5Triggered();
+	void CancelIntroIfActive();
 };

@@ -17,6 +17,15 @@ public:
 	AVidaLocaVehiclePawn();
 
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void NotifyHit(
+		class UPrimitiveComponent* MyComp,
+		AActor* Other,
+		class UPrimitiveComponent* OtherComp,
+		bool bSelfMoved,
+		FVector HitLocation,
+		FVector HitNormal,
+		FVector NormalImpulse,
+		const FHitResult& Hit) override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "VidaLoca|Vehicle|Camera")
 	TObjectPtr<USpringArmComponent> SpringArm;
@@ -75,4 +84,6 @@ protected:
 	float BrakeInput = 0.0f;
 	float SteeringInput = 0.0f;
 	bool bHandbrakeActive = false;
+	double LastCrashSfxSec = -10.0;
+	double LastDriftSfxSec = -10.0;
 };

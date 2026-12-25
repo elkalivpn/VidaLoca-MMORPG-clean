@@ -100,6 +100,12 @@ public:
 	void ShowHitMarker();
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|UI")
+	void TriggerImpactFlash(const FLinearColor& Color, float DurationSec = 0.16f);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|UI")
+	void StartCinematicIntroBanner(const FString& Title, const FString& Subtitle, float DurationSec = 3.8f);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|UI")
 	void PushNarrativeFeed(const FString& Text, bool bWarning = false);
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|UI")
@@ -136,6 +142,12 @@ private:
 	FString WorldEventBannerText;
 	double WorldEventBannerExpiresSec = 0.0;
 	double HitMarkerExpiresSec = 0.0;
+	FLinearColor ImpactFlashColor = FLinearColor(0.95f, 0.1f, 0.14f, 0.25f);
+	double ImpactFlashExpiresSec = 0.0;
+	double ImpactFlashDurationSec = 0.16;
+	FString IntroBannerTitle;
+	FString IntroBannerSubtitle;
+	double IntroBannerExpiresSec = 0.0;
 	bool bLoginPanelVisible = false;
 	bool bPhoneVisible = false;
 	bool bAdultAgeConfirmed = false;

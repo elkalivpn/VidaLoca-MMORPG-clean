@@ -7,8 +7,11 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "Gameplay/VidaLocaCharacter.h"
+#include "Gameplay/VidaLocaEffectsSubsystem.h"
 #include "Gameplay/VidaLocaVehiclePawn.h"
+#include "Kismet/GameplayStatics.h"
 #include "Network/VidaLocaApiSubsystem.h"
 #include "UI/VidaLocaHUD.h"
 #include "WheeledVehiclePawn.h"
@@ -16,12 +19,81 @@
 void AVidaLocaPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+	PrimaryActorTick.bCanEverTick = true;
 	bEnableClickEvents = true;
 	bEnableTouchEvents = true;
 	ApplyDefaultMappingContext();
 #if PLATFORM_ANDROID
 	SetVirtualJoystickVisibility(true);
 #endif
+
+	bIntroFlyInActive = true;
+	IntroElapsedSec = 0.0f;
+
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UVidaLocaEffectsSubsystem* Fx = GI->GetSubsystem<UVidaLocaEffectsSubsystem>())
+		{
+			Fx->StartCityAmbience(GetWorld());
+		}
+	}
+
+	const FString LevelName = UGameplayStatics::GetCurrentLevelName(this, true);
+	FString Title = TEXT("MADRID · GRAN VIA");
+	if (LevelName.Contains(TEXT("Marbella"))) Title = TEXT("MARBELLA · PUERTO BANUS");
+	else if (LevelName.Contains(TEXT("Barcelona"))) Title = TEXT("BARCELONA · GOTICO & RAMBLAS");
+	else if (LevelName.Contains(TEXT("Ibiza"))) Title = TEXT("IBIZA · MARINA BOTAFOCH");
+	else if (LevelName.Contains(TEXT("Casino"))) Title = TEXT("GRAN CASINO MADRID · VIP +18");
+
+	if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(GetHUD()))
+	{
+		HUD->StartCinematicIntroBanner(Title, TEXT("VIDALOCA MMORPG (+18) · [Tab] Smartphone  [Q/V] Combate  [E/F] Coches y Casino"), IntroDurationSec);
+	}
+}
+
+void AVidaLocaPlayerController::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (!bIntroFlyInActive)
+	{
+		return;
+	}
+
+	IntroElapsedSec += DeltaSeconds;
+	const float Alpha = FMath::Clamp(IntroElapsedSec / IntroDurationSec, 0.0f, 1.0f);
+	const float Smooth = FMath::InterpEaseInOut(0.0f, 1.0f, Alpha, 2.2f);
+
+	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn()))
+	{
+		if (Char->CameraBoom)
+		{
+			Char->CameraBoom->TargetArmLength = FMath::Lerp(640.0f, Char->DefaultArmLength, Smooth);
+			Char->CameraBoom->SocketOffset = FMath::Lerp(FVector(0.0f, 0.0f, 220.0f), Char->DefaultSocketOffset, Smooth);
+		}
+	}
+
+	if (Alpha >= 1.0f)
+	{
+		bIntroFlyInActive = false;
+	}
+}
+
+void AVidaLocaPlayerController::CancelIntroIfActive()
+{
+	if (!bIntroFlyInActive)
+	{
+		return;
+	}
+	bIntroFlyInActive = false;
+	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn()))
+	{
+		if (Char->CameraBoom)
+		{
+			Char->CameraBoom->TargetArmLength = Char->DefaultArmLength;
+			Char->CameraBoom->SocketOffset = Char->DefaultSocketOffset;
+		}
+	}
 }
 
 void AVidaLocaPlayerController::OnPossess(APawn* InPawn)
@@ -59,6 +131,13 @@ void AVidaLocaPlayerController::EnsureInputAssetsCreated()
 	ToggleLoginAction = MakeAction(TEXT("IA_VidaLoca_ToggleLogin"), EInputActionValueType::Boolean);
 	TogglePhoneAction = MakeAction(TEXT("IA_VidaLoca_TogglePhone"), EInputActionValueType::Boolean);
 	BackAction = MakeAction(TEXT("IA_VidaLoca_Back"), EInputActionValueType::Boolean);
+	MeleeLightAction = MakeAction(TEXT("IA_VidaLoca_MeleeLight"), EInputActionValueType::Boolean);
+	MeleeKickAction = MakeAction(TEXT("IA_VidaLoca_MeleeKick"), EInputActionValueType::Boolean);
+	DodgeBlockAction = MakeAction(TEXT("IA_VidaLoca_DodgeBlock"), EInputActionValueType::Boolean);
+	Weapon0Action = MakeAction(TEXT("IA_VidaLoca_Weapon0"), EInputActionValueType::Boolean);
+	Weapon3Action = MakeAction(TEXT("IA_VidaLoca_Weapon3"), EInputActionValueType::Boolean);
+	Weapon4Action = MakeAction(TEXT("IA_VidaLoca_Weapon4"), EInputActionValueType::Boolean);
+	Weapon5Action = MakeAction(TEXT("IA_VidaLoca_Weapon5"), EInputActionValueType::Boolean);
 
 	AddKeyMapping(DefaultMappingContext, MoveAction, EKeys::W, true, false);
 	AddKeyMapping(DefaultMappingContext, MoveAction, EKeys::S, true, true);
@@ -72,8 +151,16 @@ void AVidaLocaPlayerController::EnsureInputAssetsCreated()
 	DefaultMappingContext->MapKey(ReloadAction, EKeys::R);
 	DefaultMappingContext->MapKey(InteractAction, EKeys::E);
 	DefaultMappingContext->MapKey(InteractAction, EKeys::F);
+	DefaultMappingContext->MapKey(Weapon0Action, EKeys::Zero);
 	DefaultMappingContext->MapKey(Weapon1Action, EKeys::One);
 	DefaultMappingContext->MapKey(Weapon2Action, EKeys::Two);
+	DefaultMappingContext->MapKey(Weapon3Action, EKeys::Three);
+	DefaultMappingContext->MapKey(Weapon4Action, EKeys::Four);
+	DefaultMappingContext->MapKey(Weapon5Action, EKeys::Five);
+	DefaultMappingContext->MapKey(MeleeLightAction, EKeys::Q);
+	DefaultMappingContext->MapKey(MeleeKickAction, EKeys::V);
+	DefaultMappingContext->MapKey(DodgeBlockAction, EKeys::C);
+	DefaultMappingContext->MapKey(DodgeBlockAction, EKeys::LeftAlt);
 	DefaultMappingContext->MapKey(SirenAction, EKeys::G);
 	DefaultMappingContext->MapKey(ToggleLoginAction, EKeys::F1);
 	DefaultMappingContext->MapKey(TogglePhoneAction, EKeys::Tab);
@@ -144,6 +231,14 @@ void AVidaLocaPlayerController::SetupInputComponent()
 		EnhancedInput->BindAction(ToggleLoginAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnToggleLoginTriggered);
 		EnhancedInput->BindAction(TogglePhoneAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnTogglePhoneTriggered);
 		EnhancedInput->BindAction(BackAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnBackTriggered);
+		EnhancedInput->BindAction(MeleeLightAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnMeleeLightTriggered);
+		EnhancedInput->BindAction(MeleeKickAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnMeleeKickTriggered);
+		EnhancedInput->BindAction(DodgeBlockAction, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnDodgeBlockStarted);
+		EnhancedInput->BindAction(DodgeBlockAction, ETriggerEvent::Completed, this, &AVidaLocaPlayerController::OnDodgeBlockCompleted);
+		EnhancedInput->BindAction(Weapon0Action, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnWeapon0Triggered);
+		EnhancedInput->BindAction(Weapon3Action, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnWeapon3Triggered);
+		EnhancedInput->BindAction(Weapon4Action, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnWeapon4Triggered);
+		EnhancedInput->BindAction(Weapon5Action, ETriggerEvent::Started, this, &AVidaLocaPlayerController::OnWeapon5Triggered);
 	}
 
 	if (InputComponent)
@@ -154,6 +249,7 @@ void AVidaLocaPlayerController::SetupInputComponent()
 
 void AVidaLocaPlayerController::OnMove(const FInputActionValue& Value)
 {
+	CancelIntroIfActive();
 	const FVector2D Axis = Value.Get<FVector2D>();
 	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn()))
 	{
@@ -459,4 +555,56 @@ void AVidaLocaPlayerController::OnBackTriggered()
 			Char->ExitCasinoStation();
 		}
 	}
+}
+
+void AVidaLocaPlayerController::OnMeleeLightTriggered()
+{
+	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn()))
+	{
+		Char->PerformMeleeLight();
+	}
+}
+
+void AVidaLocaPlayerController::OnMeleeKickTriggered()
+{
+	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn()))
+	{
+		Char->PerformMeleeHeavyKick();
+	}
+}
+
+void AVidaLocaPlayerController::OnDodgeBlockStarted()
+{
+	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn()))
+	{
+		Char->PerformDodgeOrBlock(true);
+	}
+}
+
+void AVidaLocaPlayerController::OnDodgeBlockCompleted()
+{
+	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn()))
+	{
+		Char->PerformDodgeOrBlock(false);
+	}
+}
+
+void AVidaLocaPlayerController::OnWeapon0Triggered()
+{
+	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn())) { Char->EquipWeaponSlot(0); }
+}
+
+void AVidaLocaPlayerController::OnWeapon3Triggered()
+{
+	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn())) { Char->EquipWeaponSlot(3); }
+}
+
+void AVidaLocaPlayerController::OnWeapon4Triggered()
+{
+	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn())) { Char->EquipWeaponSlot(4); }
+}
+
+void AVidaLocaPlayerController::OnWeapon5Triggered()
+{
+	if (AVidaLocaCharacter* Char = Cast<AVidaLocaCharacter>(GetPawn())) { Char->EquipWeaponSlot(5); }
 }

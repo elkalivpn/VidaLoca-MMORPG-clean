@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Gameplay/VidaLocaCombatTypes.h"
 #include "Network/VidaLocaTypes.h"
 #include "VidaLocaCharacter.generated.h"
 
@@ -13,6 +14,7 @@ class AWheeledVehiclePawn;
 class AVidaLocaPoiActor;
 class AVidaLocaVehiclePawn;
 class AVidaLocaCasinoStation;
+class AVidaLocaSecretDiscovery;
 
 UCLASS()
 class VIDALOCA_API AVidaLocaCharacter : public ACharacter
@@ -60,8 +62,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Camera")
 	float LookSensitivity = 1.0f;
 
+	// --- Combat & Real Ballistics Metrics ---
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Combat")
 	FName WeaponSocketName = TEXT("hand_r_weapon");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Combat")
+	TArray<FVidaLocaWeaponSpec> Arsenal;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	int32 ActiveWeaponIndex = 1;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	TArray<int32> MagAmmoPerSlot;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	TArray<int32> ReserveAmmoPerSlot;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Combat")
 	FString EquippedWeaponName = TEXT("Glock 19 Tactica");
@@ -73,13 +88,41 @@ public:
 	int32 WeaponDamage = 24;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Combat")
-	float WeaponCooldownSec = 0.22f;
+	float WeaponCooldownSec = 0.20f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "VidaLoca|Combat")
 	int32 MaxAmmo = 15;
 
 	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
 	int32 CurrentAmmo = 15;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	int32 CurrentReserveAmmo = 90;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	float CurrentBloomDeg = 0.4f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	float WeaponSkillMastery = 12.0f; // 0..100 grows on hits
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	float ActiveStability = 82.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Combat")
+	float ActiveHandling = 90.0f;
+
+	// --- Realistic Melee & Stamina ---
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Melee")
+	float Stamina = 100.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|Melee")
+	float MaxStamina = 100.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Melee")
+	int32 MeleeComboStep = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Melee")
+	bool bIsBlocking = false;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|VFX")
 	TObjectPtr<UNiagaraSystem> MuzzleFlashVfx;
@@ -123,6 +166,7 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Realtime")
 	bool bRemoteIsDrifting = false;
 
+	// --- Input / Actions ---
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Input")
 	void HandleMoveInput(const FVector2D& MoveAxis);
 
@@ -136,16 +180,31 @@ public:
 	void SetSprinting(bool bEnable);
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Combat")
+	void EquipWeaponSlot(int32 SlotIndex);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Combat")
 	void EquipGlock19();
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Combat")
 	void EquipDesertEagle();
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Combat")
+	void UnlockLegendaryWeapon(const FString& DisplayName, float DamageBonus = 0.0f);
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Combat")
 	void FireEquippedWeapon();
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Combat")
 	void ReloadEquippedWeapon();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Melee")
+	void PerformMeleeLight();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Melee")
+	void PerformMeleeHeavyKick();
+
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Melee")
+	void PerformDodgeOrBlock(bool bEnable);
 
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Interaction")
 	void TryInteractOrEnterVehicle();
@@ -155,6 +214,10 @@ public:
 
 	void SetNearbyPoi(AVidaLocaPoiActor* Poi) { NearbyPoi = Poi; }
 	AVidaLocaPoiActor* GetNearbyPoi() const { return NearbyPoi.Get(); }
+
+	void SetNearbySecret(AVidaLocaSecretDiscovery* Secret) { NearbySecret = Secret; }
+	void ClearNearbySecret(AVidaLocaSecretDiscovery* Secret);
+	AVidaLocaSecretDiscovery* GetNearbySecret() const { return NearbySecret.Get(); }
 
 	void SetDrivingVehicle(AVidaLocaVehiclePawn* Vehicle) { DrivingVehicle = Vehicle; }
 	AVidaLocaVehiclePawn* GetDrivingVehicle() const { return DrivingVehicle.Get(); }
@@ -174,7 +237,6 @@ public:
 	void ExitCasinoStation();
 
 	bool IsDrivingAnyVehicle() const { return DrivingVehicle.IsValid() || DrivingChaosVehicle.IsValid(); }
-
 	bool IsRemoteProxy() const { return bIsRemoteProxy; }
 	const FString& GetRemotePlayerId() const { return RemotePlayerId; }
 
@@ -182,21 +244,30 @@ public:
 	void SetRemoteTargetState(const FVidaLocaRemotePlayer& RemoteState);
 	void SpawnRemoteShotEffects(const FVidaLocaCombatShot& Shot) const;
 
+protected:
+	virtual void BeginPlay() override;
+
 private:
 	FVector RemoteTargetLocation = FVector::ZeroVector;
 	float RemoteTargetYaw = 0.0f;
 	bool bHasRemoteTarget = false;
 	double LastFireTimeSec = -10.0;
+	double LastMeleeTimeSec = -10.0;
+	double DodgeCooldownEndSec = 0.0;
 	double LastPveCombatApiSec = -10.0;
 	double ReloadCompletesSec = 0.0;
+	double NextFogRevealSec = 0.0;
 	bool bIsReloading = false;
 
 	TWeakObjectPtr<AVidaLocaPoiActor> NearbyPoi;
+	TWeakObjectPtr<AVidaLocaSecretDiscovery> NearbySecret;
 	TWeakObjectPtr<AVidaLocaVehiclePawn> DrivingVehicle;
 	TWeakObjectPtr<AWheeledVehiclePawn> DrivingChaosVehicle;
 	TWeakObjectPtr<AVidaLocaCasinoStation> NearbyCasinoStation;
 	TWeakObjectPtr<AVidaLocaCasinoStation> ActiveCasinoStation;
 
+	void InitArsenalDefaults();
+	void ExecuteMeleeSweep(float Damage, float RangeCm, float KnockbackSpeed, float UpLift, bool bHeavyKick, const FString& MoveLabel);
 	FString ResolveCurrentAnimName() const;
 	AVidaLocaVehiclePawn* FindNearestEnterableVehicle(float MaxDistanceCm = 360.0f) const;
 	AWheeledVehiclePawn* FindNearestChaosVehicle(float MaxDistanceCm = 380.0f) const;

@@ -70,6 +70,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|AI")
 	void ApplyLocalDamage(float DamageAmount, AActor* DamageCauser = nullptr);
 
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|AI")
+	void ApplyMeleeHit(float DamageAmount, const FVector& KnockbackImpulse, AActor* InstigatorActor = nullptr);
+
 private:
 	TWeakObjectPtr<AActor> PursuitTarget;
 	FVector PatrolAnchor = FVector::ZeroVector;

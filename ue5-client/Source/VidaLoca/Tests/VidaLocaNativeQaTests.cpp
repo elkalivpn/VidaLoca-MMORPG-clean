@@ -5,12 +5,14 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Gameplay/VidaLocaCasinoStation.h"
 #include "Gameplay/VidaLocaCharacter.h"
+#include "Gameplay/VidaLocaCombatTypes.h"
+#include "Gameplay/VidaLocaExplorationSubsystem.h"
 #include "UI/VidaLocaHUD.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FVidaLocaThirdPersonTest,
 	"VidaLoca.Native.ThirdPersonCameraAndCharacter",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 
 bool FVidaLocaThirdPersonTest::RunTest(const FString& Parameters)
 {
@@ -24,9 +26,45 @@ bool FVidaLocaThirdPersonTest::RunTest(const FString& Parameters)
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FVidaLocaMeleeAndMetricsTest,
+	"VidaLoca.Native.MeleeAndCombatMetrics",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FVidaLocaMeleeAndMetricsTest::RunTest(const FString& Parameters)
+{
+	const TArray<FVidaLocaWeaponSpec> Arsenal = FVidaLocaWeaponSpec::BuildDefaultArsenal();
+	TestTrue(TEXT("Arsenal has 6 slots (Unarmed + 4 weapons + 1 hidden Legendary)"), Arsenal.Num() == 6);
+	TestEqual(TEXT("Slot 0 is Unarmed melee"), Arsenal[0].Category, EVidaLocaWeaponCategory::Unarmed);
+	TestTrue(TEXT("Legendary slot starts locked for discovery"), !Arsenal[5].bUnlocked && Arsenal[5].bIsLegendary);
+	TestTrue(TEXT("Shotgun fires 6 pellets"), Arsenal[4].PelletCount == 6);
+	TestTrue(TEXT("Real stability and handling metrics populated"), Arsenal[1].Stability > 0.0f && Arsenal[1].Handling > 0.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FVidaLocaExplorationFogTest,
+	"VidaLoca.Native.ExplorationFogAndSecrets",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FVidaLocaExplorationFogTest::RunTest(const FString& Parameters)
+{
+	UVidaLocaExplorationSubsystem* Expl = NewObject<UVidaLocaExplorationSubsystem>();
+	TestNotNull(TEXT("Exploration subsystem created"), Expl);
+	TestEqual(TEXT("Starts at 0% explored"), Expl->GetExploredPercent(TEXT("TestMap")), 0.0f);
+
+	const int32 Newly = Expl->RevealAroundLocation(TEXT("TestMap"), FVector::ZeroVector, 900.0f);
+	TestTrue(TEXT("Revealing cells increases explored count"), Newly > 0 && Expl->GetExploredPercent(TEXT("TestMap")) > 0.0f);
+
+	TestTrue(TEXT("First secret claim succeeds"), Expl->RegisterSecretDiscovery(TEXT("sec_1"), TEXT("El Cid"), TEXT("+Arma")));
+	TestFalse(TEXT("Duplicate secret claim blocked"), Expl->RegisterSecretDiscovery(TEXT("sec_1"), TEXT("El Cid"), TEXT("+Arma")));
+	TestEqual(TEXT("Secret count is 1"), Expl->GetDiscoveredSecretsCount(), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FVidaLocaDiegeticPhoneTest,
 	"VidaLoca.Native.DiegeticSmartphoneMenu",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 
 bool FVidaLocaDiegeticPhoneTest::RunTest(const FString& Parameters)
 {
@@ -52,7 +90,7 @@ bool FVidaLocaDiegeticPhoneTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FVidaLocaCasinoStationTest,
 	"VidaLoca.Native.CasinoStationArchitecture",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 
 bool FVidaLocaCasinoStationTest::RunTest(const FString& Parameters)
 {

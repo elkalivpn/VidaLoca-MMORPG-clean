@@ -12,9 +12,13 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Gameplay/VidaLocaCasinoStation.h"
+#include "Gameplay/VidaLocaEffectsSubsystem.h"
+#include "Gameplay/VidaLocaExplorationSubsystem.h"
 #include "Gameplay/VidaLocaPlayerController.h"
 #include "Gameplay/VidaLocaPoiActor.h"
+#include "Gameplay/VidaLocaSecretDiscovery.h"
 #include "Gameplay/VidaLocaVehiclePawn.h"
+#include "Kismet/GameplayStatics.h"
 #include "Network/VidaLocaApiSubsystem.h"
 #include "Network/VidaLocaRealtimeSubsystem.h"
 #include "NiagaraFunctionLibrary.h"
@@ -92,6 +96,30 @@ AVidaLocaCharacter::AVidaLocaCharacter()
 	{
 		EquippedWeaponMesh->SetVisibility(false);
 	}
+
+	InitArsenalDefaults();
+}
+
+void AVidaLocaCharacter::InitArsenalDefaults()
+{
+	Arsenal = FVidaLocaWeaponSpec::BuildDefaultArsenal();
+	MagAmmoPerSlot.SetNum(Arsenal.Num());
+	ReserveAmmoPerSlot.SetNum(Arsenal.Num());
+	for (int32 i = 0; i < Arsenal.Num(); ++i)
+	{
+		MagAmmoPerSlot[i] = Arsenal[i].MagSize;
+		ReserveAmmoPerSlot[i] = Arsenal[i].MaxReserveAmmo;
+	}
+	EquipWeaponSlot(1);
+}
+
+void AVidaLocaCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	if (Arsenal.Num() == 0)
+	{
+		InitArsenalDefaults();
+	}
 }
 
 void AVidaLocaCharacter::Tick(float DeltaSeconds)
@@ -109,6 +137,9 @@ void AVidaLocaCharacter::Tick(float DeltaSeconds)
 		return;
 	}
 
+	const double Now = FPlatformTime::Seconds();
+
+	// Smooth camera interpolation (GTA VI shoulder + sprint FOV)
 	const float TargetArm = bIsAiming ? AimArmLength : DefaultArmLength;
 	const FVector TargetOffset = bIsAiming ? AimSocketOffset : DefaultSocketOffset;
 	const float TargetFov = bIsAiming ? 68.0f : (bIsSprinting && GetVelocity().Size2D() > 150.0f ? SprintFov : BaseFov);
@@ -119,18 +150,71 @@ void AVidaLocaCharacter::Tick(float DeltaSeconds)
 		FollowCamera->SetFieldOfView(FMath::FInterpTo(FollowCamera->FieldOfView, TargetFov, DeltaSeconds, 10.0f));
 	}
 
-	if (IsLocallyControlled() && !IsDrivingAnyVehicle())
+	// Stamina regeneration & sprinting drain
+	if (bIsSprinting && GetVelocity().Size2D() > 220.0f)
 	{
-		if (UGameInstance* GI = GetGameInstance())
+		Stamina = FMath::Max(0.0f, Stamina - DeltaSeconds * 9.0f);
+		if (Stamina <= 1.0f)
 		{
-			if (UVidaLocaRealtimeSubsystem* Rt = GI->GetSubsystem<UVidaLocaRealtimeSubsystem>())
+			SetSprinting(false);
+		}
+	}
+	else if (!bIsBlocking)
+	{
+		Stamina = FMath::Min(MaxStamina, Stamina + DeltaSeconds * 18.0f);
+	}
+
+	// Recover gun bloom back toward weapon base spread
+	if (Arsenal.IsValidIndex(ActiveWeaponIndex))
+	{
+		const float TargetSpread = Arsenal[ActiveWeaponIndex].BaseSpreadDeg;
+		const float RecoverRate = 2.6f + (ActiveStability * 0.03f);
+		CurrentBloomDeg = FMath::FInterpTo(CurrentBloomDeg, TargetSpread, DeltaSeconds, RecoverRate);
+	}
+
+	// Complete timed reload if finished
+	if (bIsReloading && Now >= ReloadCompletesSec)
+	{
+		bIsReloading = false;
+		if (Arsenal.IsValidIndex(ActiveWeaponIndex))
+		{
+			const int32 Needed = Arsenal[ActiveWeaponIndex].MagSize - CurrentAmmo;
+			const int32 Loaded = FMath::Min(Needed, CurrentReserveAmmo);
+			CurrentAmmo += Loaded;
+			CurrentReserveAmmo -= Loaded;
+			MagAmmoPerSlot[ActiveWeaponIndex] = CurrentAmmo;
+			ReserveAmmoPerSlot[ActiveWeaponIndex] = CurrentReserveAmmo;
+		}
+	}
+
+	if (IsLocallyControlled())
+	{
+		if (Now >= NextFogRevealSec)
+		{
+			NextFogRevealSec = Now + 0.45;
+			if (UGameInstance* GI = GetGameInstance())
 			{
-				if (Rt->IsConnected())
+				if (UVidaLocaExplorationSubsystem* Expl = GI->GetSubsystem<UVidaLocaExplorationSubsystem>())
 				{
-					Rt->SendPlayerMove(
-						GetActorLocation(),
-						GetActorRotation().Yaw,
-						ResolveCurrentAnimName());
+					const FString LevelName = UGameplayStatics::GetCurrentLevelName(this, true);
+					Expl->RevealAroundLocation(LevelName, GetActorLocation(), 750.0f);
+				}
+			}
+		}
+
+		if (!IsDrivingAnyVehicle())
+		{
+			if (UGameInstance* GI = GetGameInstance())
+			{
+				if (UVidaLocaRealtimeSubsystem* Rt = GI->GetSubsystem<UVidaLocaRealtimeSubsystem>())
+				{
+					if (Rt->IsConnected())
+					{
+						Rt->SendPlayerMove(
+							GetActorLocation(),
+							GetActorRotation().Yaw,
+							ResolveCurrentAnimName());
+					}
 				}
 			}
 		}
@@ -172,32 +256,89 @@ void AVidaLocaCharacter::SetAiming(bool bEnable)
 
 void AVidaLocaCharacter::SetSprinting(bool bEnable)
 {
-	bIsSprinting = bEnable;
-	GetCharacterMovement()->MaxWalkSpeed = bEnable ? SprintSpeed : WalkSpeed;
+	bIsSprinting = bEnable && Stamina > 5.0f && !bIsBlocking;
+	GetCharacterMovement()->MaxWalkSpeed = bIsSprinting ? SprintSpeed : (bIsBlocking ? WalkSpeed * 0.55f : WalkSpeed);
+}
+
+void AVidaLocaCharacter::EquipWeaponSlot(int32 SlotIndex)
+{
+	if (!Arsenal.IsValidIndex(SlotIndex))
+	{
+		return;
+	}
+
+	const FVidaLocaWeaponSpec& Spec = Arsenal[SlotIndex];
+	if (!Spec.bUnlocked)
+	{
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(PC->GetHUD()))
+			{
+				HUD->PushNarrativeFeed(FString::Printf(TEXT("%s bloqueada — encuentra el secreto oculto."), *Spec.DisplayName), true);
+			}
+		}
+		return;
+	}
+
+	// Persist current mag/reserve before switching
+	if (MagAmmoPerSlot.IsValidIndex(ActiveWeaponIndex))
+	{
+		MagAmmoPerSlot[ActiveWeaponIndex] = CurrentAmmo;
+		ReserveAmmoPerSlot[ActiveWeaponIndex] = CurrentReserveAmmo;
+	}
+
+	bIsReloading = false;
+	ActiveWeaponIndex = SlotIndex;
+	EquippedWeaponName = Spec.DisplayName;
+	EquippedWeaponType = Spec.GetCategoryTypeCode();
+	WeaponDamage = FMath::RoundToInt(Spec.BaseDamage);
+	WeaponCooldownSec = Spec.FireCooldownSec;
+	MaxAmmo = Spec.MagSize;
+	CurrentAmmo = MagAmmoPerSlot.IsValidIndex(SlotIndex) ? MagAmmoPerSlot[SlotIndex] : Spec.MagSize;
+	CurrentReserveAmmo = ReserveAmmoPerSlot.IsValidIndex(SlotIndex) ? ReserveAmmoPerSlot[SlotIndex] : Spec.MaxReserveAmmo;
+	ActiveStability = Spec.Stability;
+	ActiveHandling = Spec.Handling;
+	CurrentBloomDeg = Spec.BaseSpreadDeg;
+
+	if (EquippedWeaponMesh)
+	{
+		EquippedWeaponMesh->SetVisibility(Spec.Category != EVidaLocaWeaponCategory::Unarmed);
+	}
+
+	if (!Spec.BackendKeyword.IsEmpty())
+	{
+		SyncBackendWeaponByKeyword(Spec.BackendKeyword);
+	}
 }
 
 void AVidaLocaCharacter::EquipGlock19()
 {
-	bIsReloading = false;
-	EquippedWeaponName = TEXT("Glock 19 Táctica");
-	EquippedWeaponType = TEXT("PISTOL");
-	WeaponDamage = 24;
-	WeaponCooldownSec = 0.22f;
-	MaxAmmo = 15;
-	CurrentAmmo = MaxAmmo;
-	SyncBackendWeaponByKeyword(TEXT("Glock"));
+	EquipWeaponSlot(1);
 }
 
 void AVidaLocaCharacter::EquipDesertEagle()
 {
-	bIsReloading = false;
-	EquippedWeaponName = TEXT("Desert Eagle Baño Oro");
-	EquippedWeaponType = TEXT("MAGNUM");
-	WeaponDamage = 48;
-	WeaponCooldownSec = 0.45f;
-	MaxAmmo = 7;
-	CurrentAmmo = MaxAmmo;
-	SyncBackendWeaponByKeyword(TEXT("Desert"));
+	EquipWeaponSlot(2);
+}
+
+void AVidaLocaCharacter::UnlockLegendaryWeapon(const FString& DisplayName, float DamageBonus)
+{
+	for (int32 i = 0; i < Arsenal.Num(); ++i)
+	{
+		if (Arsenal[i].bIsLegendary)
+		{
+			Arsenal[i].bUnlocked = true;
+			if (!DisplayName.IsEmpty())
+			{
+				Arsenal[i].DisplayName = DisplayName;
+			}
+			Arsenal[i].BaseDamage += DamageBonus;
+			MagAmmoPerSlot[i] = Arsenal[i].MagSize;
+			ReserveAmmoPerSlot[i] = Arsenal[i].MaxReserveAmmo;
+			EquipWeaponSlot(i);
+			return;
+		}
+	}
 }
 
 void AVidaLocaCharacter::SyncBackendWeaponByKeyword(const FString& Keyword)
@@ -220,18 +361,189 @@ void AVidaLocaCharacter::SyncBackendWeaponByKeyword(const FString& Keyword)
 
 void AVidaLocaCharacter::ReloadEquippedWeapon()
 {
-	if (bIsRemoteProxy || bIsReloading || CurrentAmmo >= MaxAmmo)
+	if (bIsRemoteProxy || bIsReloading || !Arsenal.IsValidIndex(ActiveWeaponIndex))
+	{
+		return;
+	}
+	const FVidaLocaWeaponSpec& Spec = Arsenal[ActiveWeaponIndex];
+	if (Spec.Category == EVidaLocaWeaponCategory::Unarmed || CurrentAmmo >= Spec.MagSize || CurrentReserveAmmo <= 0)
 	{
 		return;
 	}
 
 	bIsReloading = true;
-	ReloadCompletesSec = FPlatformTime::Seconds() + 1.1;
+	const float HandlingFactor = 1.0f - FMath::Clamp(ActiveHandling * 0.0028f + WeaponSkillMastery * 0.0018f, 0.0f, 0.42f);
+	ReloadCompletesSec = FPlatformTime::Seconds() + static_cast<double>(Spec.ReloadDurationSec * HandlingFactor);
+
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UVidaLocaEffectsSubsystem* Fx = GI->GetSubsystem<UVidaLocaEffectsSubsystem>())
+		{
+			Fx->PlayReload(GetWorld(), GetActorLocation());
+		}
+	}
+
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
 		if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(PC->GetHUD()))
 		{
 			HUD->PushNarrativeFeed(FString::Printf(TEXT("Recargando %s..."), *EquippedWeaponName));
+		}
+	}
+}
+
+void AVidaLocaCharacter::PerformMeleeLight()
+{
+	if (bIsRemoteProxy || IsDrivingAnyVehicle() || ActiveCasinoStation.IsValid())
+	{
+		return;
+	}
+	const double Now = FPlatformTime::Seconds();
+	if (Now - LastMeleeTimeSec < 0.34 || Stamina < 10.0f)
+	{
+		return;
+	}
+
+	if (Now - LastMeleeTimeSec > 1.35)
+	{
+		MeleeComboStep = 0;
+	}
+	else
+	{
+		MeleeComboStep = (MeleeComboStep + 1) % 3;
+	}
+	LastMeleeTimeSec = Now;
+	Stamina = FMath::Max(0.0f, Stamina - 10.0f);
+
+	static const float ComboDamages[] = { 18.0f, 24.0f, 34.0f };
+	static const float ComboKnockback[] = { 210.0f, 280.0f, 410.0f };
+	static const TCHAR* ComboNames[] = { TEXT("Jab"), TEXT("Cross"), TEXT("Uppercut") };
+
+	ExecuteMeleeSweep(
+		ComboDamages[MeleeComboStep],
+		145.0f,
+		ComboKnockback[MeleeComboStep],
+		MeleeComboStep == 2 ? 220.0f : 70.0f,
+		false,
+		ComboNames[MeleeComboStep]);
+}
+
+void AVidaLocaCharacter::PerformMeleeHeavyKick()
+{
+	if (bIsRemoteProxy || IsDrivingAnyVehicle() || ActiveCasinoStation.IsValid())
+	{
+		return;
+	}
+	const double Now = FPlatformTime::Seconds();
+	if (Now - LastMeleeTimeSec < 0.58 || Stamina < 22.0f)
+	{
+		return;
+	}
+	LastMeleeTimeSec = Now;
+	MeleeComboStep = 0;
+	Stamina = FMath::Max(0.0f, Stamina - 22.0f);
+
+	ExecuteMeleeSweep(42.0f, 175.0f, 520.0f, 240.0f, true, TEXT("Patada Giratoria"));
+}
+
+void AVidaLocaCharacter::PerformDodgeOrBlock(bool bEnable)
+{
+	if (bIsRemoteProxy || IsDrivingAnyVehicle() || ActiveCasinoStation.IsValid())
+	{
+		return;
+	}
+	bIsBlocking = bEnable;
+	GetCharacterMovement()->MaxWalkSpeed = bEnable ? WalkSpeed * 0.55f : (bIsSprinting ? SprintSpeed : WalkSpeed);
+
+	if (bEnable && Stamina >= 16.0f && FPlatformTime::Seconds() >= DodgeCooldownEndSec)
+	{
+		Stamina = FMath::Max(0.0f, Stamina - 16.0f);
+		DodgeCooldownEndSec = FPlatformTime::Seconds() + 0.75;
+		const FVector DodgeDir = -GetActorRightVector() * 440.0f + FVector(0.0f, 0.0f, 110.0f);
+		LaunchCharacter(DodgeDir, false, false);
+	}
+}
+
+void AVidaLocaCharacter::ExecuteMeleeSweep(float Damage, float RangeCm, float KnockbackSpeed, float UpLift, bool bHeavyKick, const FString& MoveLabel)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	const FVector Start = GetActorLocation() + FVector(0.0f, 0.0f, 25.0f);
+	const FVector Forward = GetActorForwardVector();
+	const FVector End = Start + Forward * RangeCm;
+
+	UVidaLocaEffectsSubsystem* Fx = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVidaLocaEffectsSubsystem>() : nullptr;
+	if (Fx)
+	{
+		Fx->PlayMeleeSwing(World, Start);
+	}
+
+	TArray<FHitResult> Hits;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(VidaLocaMelee), false, this);
+	const bool bAnyHit = World->SweepMultiByChannel(
+		Hits,
+		Start,
+		End,
+		FQuat::Identity,
+		ECC_Pawn,
+		FCollisionShape::MakeSphere(58.0f),
+		Params);
+
+	bool bHitTarget = false;
+	const FVector Impulse = Forward * KnockbackSpeed + FVector(0.0f, 0.0f, UpLift);
+
+	if (bAnyHit)
+	{
+		for (const FHitResult& Hit : Hits)
+		{
+			if (AVidaLocaNpcCharacter* Npc = Cast<AVidaLocaNpcCharacter>(Hit.GetActor()))
+			{
+				Npc->ApplyMeleeHit(Damage, Impulse, this);
+				bHitTarget = true;
+				WeaponSkillMastery = FMath::Min(100.0f, WeaponSkillMastery + 0.6f);
+				if (BloodImpactVfx)
+				{
+					UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, BloodImpactVfx, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
+				}
+				if (Fx)
+				{
+					Fx->PlayMeleeImpact(World, Hit.ImpactPoint, bHeavyKick);
+					Fx->PlayBloodHit(World, Hit.ImpactPoint);
+				}
+				break;
+			}
+			else if (AVidaLocaCharacter* Remote = Cast<AVidaLocaCharacter>(Hit.GetActor()))
+			{
+				if (Remote->IsRemoteProxy())
+				{
+					if (UVidaLocaRealtimeSubsystem* Rt = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVidaLocaRealtimeSubsystem>() : nullptr)
+					{
+						Rt->SendCombatPvpHit(Remote->GetRemotePlayerId(), TEXT("MELEE"), bHeavyKick ? TEXT("KICK") : TEXT("PUNCH"));
+					}
+					bHitTarget = true;
+					if (Fx)
+					{
+						Fx->PlayMeleeImpact(World, Hit.ImpactPoint, bHeavyKick);
+					}
+					break;
+				}
+			}
+		}
+	}
+
+	if (bHitTarget)
+	{
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(PC->GetHUD()))
+			{
+				HUD->ShowHitMarker();
+				HUD->PushNarrativeFeed(FString::Printf(TEXT("%s impacto (-%.0f HP)"), *MoveLabel, Damage));
+			}
 		}
 	}
 }
@@ -242,124 +554,157 @@ void AVidaLocaCharacter::FireEquippedWeapon()
 	{
 		return;
 	}
+	if (!Arsenal.IsValidIndex(ActiveWeaponIndex))
+	{
+		return;
+	}
+
+	const FVidaLocaWeaponSpec& Spec = Arsenal[ActiveWeaponIndex];
+	if (Spec.Category == EVidaLocaWeaponCategory::Unarmed)
+	{
+		PerformMeleeLight();
+		return;
+	}
 
 	const double Now = FPlatformTime::Seconds();
 	if (bIsReloading)
 	{
-		if (Now < ReloadCompletesSec)
-		{
-			return;
-		}
-		bIsReloading = false;
-		CurrentAmmo = MaxAmmo;
+		return;
 	}
-
 	if (CurrentAmmo <= 0)
 	{
 		ReloadEquippedWeapon();
 		return;
 	}
-
-	if (Now - LastFireTimeSec < static_cast<double>(WeaponCooldownSec))
+	if (Now - LastFireTimeSec < static_cast<double>(Spec.FireCooldownSec))
 	{
 		return;
 	}
 	LastFireTimeSec = Now;
 	CurrentAmmo = FMath::Max(0, CurrentAmmo - 1);
+	if (MagAmmoPerSlot.IsValidIndex(ActiveWeaponIndex))
+	{
+		MagAmmoPerSlot[ActiveWeaponIndex] = CurrentAmmo;
+	}
 
 	const FVector MuzzleLoc = (GetMesh() && GetMesh()->DoesSocketExist(WeaponSocketName))
 		? GetMesh()->GetSocketLocation(WeaponSocketName)
 		: GetActorLocation() + GetActorForwardVector() * 65.0f + FVector(0.0f, 0.0f, 45.0f);
 
 	const FVector TraceStart = FollowCamera ? FollowCamera->GetComponentLocation() : MuzzleLoc;
-	const FVector AimDir = FollowCamera ? FollowCamera->GetForwardVector() : GetActorForwardVector();
-	const FVector TraceEnd = TraceStart + AimDir * 8500.0f;
+	const FVector BaseAimDir = FollowCamera ? FollowCamera->GetForwardVector() : GetActorForwardVector();
 
-	if (MuzzleFlashVfx)
+	UWorld* World = GetWorld();
+	UVidaLocaEffectsSubsystem* Fx = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVidaLocaEffectsSubsystem>() : nullptr;
+	if (Fx)
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), MuzzleFlashVfx, MuzzleLoc, AimDir.Rotation());
+		Fx->PlayGunshot(World, MuzzleLoc, Spec.Category);
+	}
+	if (MuzzleFlashVfx && World)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, MuzzleFlashVfx, MuzzleLoc, BaseAimDir.Rotation());
 	}
 
-	FHitResult Hit;
+	// Real spread & recoil scaling from Stability & WeaponSkillMastery
+	const float MasteryFactor = 1.0f - FMath::Clamp(WeaponSkillMastery * 0.0032f, 0.0f, 0.32f);
+	const float StabilityFactor = 1.0f - FMath::Clamp(Spec.Stability * 0.0045f, 0.0f, 0.45f);
+	const float SpreadRad = FMath::DegreesToRadians(CurrentBloomDeg * (bIsAiming ? 0.55f : 1.0f) * MasteryFactor);
+	CurrentBloomDeg = FMath::Min(Spec.MaxBloomDeg, CurrentBloomDeg + Spec.BloomPerShotDeg * MasteryFactor);
+
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(VidaLocaBallistics), false, this);
 	if (DrivingVehicle.IsValid())
 	{
 		QueryParams.AddIgnoredActor(DrivingVehicle.Get());
 	}
 
-	const bool bHit = GetWorld() && GetWorld()->LineTraceSingleByChannel(Hit, TraceStart, TraceEnd, ECC_Visibility, QueryParams);
+	bool bHitAny = false;
+	const int32 Pellets = FMath::Max(1, Spec.PelletCount);
 
 	if (UGameInstance* GI = GetGameInstance())
 	{
-		if (UVidaLocaRealtimeSubsystem* Rt = GI->GetSubsystem<UVidaLocaRealtimeSubsystem>())
+		UVidaLocaRealtimeSubsystem* Rt = GI->GetSubsystem<UVidaLocaRealtimeSubsystem>();
+		if (Rt)
 		{
-			Rt->SendCombatFire(MuzzleLoc, AimDir, EquippedWeaponType);
+			Rt->SendCombatFire(MuzzleLoc, BaseAimDir, Spec.GetCategoryTypeCode());
+		}
 
-			if (bHit)
+		for (int32 p = 0; p < Pellets; ++p)
+		{
+			const FVector PelletDir = FMath::VRandCone(BaseAimDir, SpreadRad);
+			const FVector TraceEnd = TraceStart + PelletDir * 9000.0f;
+			FHitResult Hit;
+			if (!World || !World->LineTraceSingleByChannel(Hit, TraceStart, TraceEnd, ECC_Visibility, QueryParams))
 			{
-				if (AVidaLocaCharacter* TargetChar = Cast<AVidaLocaCharacter>(Hit.GetActor()))
+				continue;
+			}
+
+			if (AVidaLocaCharacter* TargetChar = Cast<AVidaLocaCharacter>(Hit.GetActor()))
+			{
+				if (TargetChar->IsRemoteProxy() && Rt)
 				{
-					if (TargetChar->IsRemoteProxy())
-					{
-						Rt->SendCombatPvpHit(TargetChar->GetRemotePlayerId(), TEXT("SHOT"), EquippedWeaponType);
-						if (BloodImpactVfx)
-						{
-							UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), BloodImpactVfx, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
-						}
-						if (APlayerController* PC = Cast<APlayerController>(GetController()))
-						{
-							if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(PC->GetHUD()))
-							{
-								HUD->ShowHitMarker();
-							}
-						}
-					}
+					Rt->SendCombatPvpHit(TargetChar->GetRemotePlayerId(), TEXT("SHOT"), Spec.GetCategoryTypeCode());
+					bHitAny = true;
+					if (BloodImpactVfx) UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, BloodImpactVfx, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
+					if (Fx) Fx->PlayBloodHit(World, Hit.ImpactPoint);
 				}
-				else if (AVidaLocaNpcCharacter* TargetNpc = Cast<AVidaLocaNpcCharacter>(Hit.GetActor()))
-				{
-					TargetNpc->ApplyLocalDamage(static_cast<float>(WeaponDamage), this);
-					if (BloodImpactVfx)
-					{
-						UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), BloodImpactVfx, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
-					}
-					if (APlayerController* PC = Cast<APlayerController>(GetController()))
-					{
-						if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(PC->GetHUD()))
-						{
-							HUD->ShowHitMarker();
-						}
-					}
-				}
-				else if (SurfaceImpactVfx)
-				{
-					UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), SurfaceImpactVfx, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
-				}
+			}
+			else if (AVidaLocaNpcCharacter* TargetNpc = Cast<AVidaLocaNpcCharacter>(Hit.GetActor()))
+			{
+				const float EffectiveDmg = Spec.BaseDamage * (1.0f + Spec.ArmorPenetration * 0.25f);
+				TargetNpc->ApplyLocalDamage(EffectiveDmg, this);
+				bHitAny = true;
+				WeaponSkillMastery = FMath::Min(100.0f, WeaponSkillMastery + 0.45f);
+				if (BloodImpactVfx) UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, BloodImpactVfx, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
+				if (Fx) Fx->PlayBloodHit(World, Hit.ImpactPoint);
+			}
+			else if (SurfaceImpactVfx)
+			{
+				UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, SurfaceImpactVfx, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
 			}
 		}
 
-		if (UWorld* World = GetWorld())
+		if (bHitAny)
 		{
-			for (TActorIterator<AVidaLocaUrbanDirector> It(World); It; ++It)
+			if (APlayerController* PC = Cast<APlayerController>(GetController()))
 			{
-				It->NotifyGunshot(MuzzleLoc, this);
-				break;
+				if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(PC->GetHUD()))
+				{
+					HUD->ShowHitMarker();
+				}
 			}
-		}
-
-		if (bHit && Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("StreetTarget")))
-		{
 			if (Now - LastPveCombatApiSec >= 1.5)
 			{
 				LastPveCombatApiSec = Now;
 				if (UVidaLocaApiSubsystem* Api = GI->GetSubsystem<UVidaLocaApiSubsystem>())
 				{
-					Api->ExecuteStreetCombat(TEXT("THUG"), EquippedWeaponName);
+					Api->ExecuteStreetCombat(TEXT("THUG"), Spec.DisplayName);
 				}
 			}
 		}
 	}
 
-	AddControllerPitchInput(EquippedWeaponType == TEXT("MAGNUM") ? -1.4f : -0.55f);
+	if (World)
+	{
+		for (TActorIterator<AVidaLocaUrbanDirector> It(World); It; ++It)
+		{
+			It->NotifyGunshot(MuzzleLoc, this);
+			break;
+		}
+	}
+
+	// Real vertical + horizontal recoil scaled by Stability & Skill Mastery
+	const float PitchKick = -Spec.VerticalRecoilDeg * StabilityFactor * MasteryFactor * 1.45f;
+	const float YawKick = FMath::FRandRange(-Spec.HorizontalRecoilDeg, Spec.HorizontalRecoilDeg) * StabilityFactor * MasteryFactor;
+	AddControllerPitchInput(PitchKick);
+	AddControllerYawInput(YawKick);
+}
+
+void AVidaLocaCharacter::ClearNearbySecret(AVidaLocaSecretDiscovery* Secret)
+{
+	if (NearbySecret.Get() == Secret)
+	{
+		NearbySecret.Reset();
+	}
 }
 
 void AVidaLocaCharacter::ExitCasinoStation()
@@ -376,6 +721,15 @@ void AVidaLocaCharacter::TryInteractOrEnterVehicle()
 	{
 		ExitCasinoStation();
 		return;
+	}
+
+	if (AVidaLocaSecretDiscovery* Secret = NearbySecret.Get())
+	{
+		if (!Secret->bDiscovered)
+		{
+			Secret->ClaimSecret(this);
+			return;
+		}
 	}
 
 	if (AVidaLocaCasinoStation* Station = NearbyCasinoStation.Get())
@@ -411,6 +765,13 @@ FString AVidaLocaCharacter::GetInteractionPrompt() const
 	{
 		return TEXT("[Esc / E] Levantarse y caminar");
 	}
+	if (AVidaLocaSecretDiscovery* Secret = NearbySecret.Get())
+	{
+		if (!Secret->bDiscovered)
+		{
+			return Secret->GetPromptText();
+		}
+	}
 	if (AVidaLocaCasinoStation* Station = NearbyCasinoStation.Get())
 	{
 		return Station->GetPromptText();
@@ -445,11 +806,7 @@ AWheeledVehiclePawn* AVidaLocaCharacter::FindNearestChaosVehicle(float MaxDistan
 	for (TActorIterator<AWheeledVehiclePawn> It(World); It; ++It)
 	{
 		AWheeledVehiclePawn* Candidate = *It;
-		if (!IsValid(Candidate) || Candidate->IsA(AVidaLocaVehiclePawn::StaticClass()))
-		{
-			continue;
-		}
-		if (Candidate->GetController())
+		if (!IsValid(Candidate) || Candidate->IsA(AVidaLocaVehiclePawn::StaticClass()) || Candidate->GetController())
 		{
 			continue;
 		}
@@ -499,14 +856,8 @@ void AVidaLocaCharacter::ConfigureAsRemoteProxy(const FString& InPlayerId, const
 	bIsRemoteProxy = true;
 	RemotePlayerId = InPlayerId;
 	RemoteDisplayName = InDisplayName;
-	if (CameraBoom)
-	{
-		CameraBoom->SetActive(false);
-	}
-	if (FollowCamera)
-	{
-		FollowCamera->SetActive(false);
-	}
+	if (CameraBoom) CameraBoom->SetActive(false);
+	if (FollowCamera) FollowCamera->SetActive(false);
 	GetCharacterMovement()->DisableMovement();
 }
 
@@ -532,18 +883,9 @@ void AVidaLocaCharacter::SpawnRemoteShotEffects(const FVidaLocaCombatShot& Shot)
 
 FString AVidaLocaCharacter::ResolveCurrentAnimName() const
 {
-	if (IsDrivingAnyVehicle())
-	{
-		return TEXT("drive");
-	}
-	if (ActiveCasinoStation.IsValid())
-	{
-		return TEXT("idle");
-	}
+	if (IsDrivingAnyVehicle()) return TEXT("drive");
+	if (ActiveCasinoStation.IsValid()) return TEXT("idle");
 	const float Speed2D = GetVelocity().Size2D();
-	if (Speed2D < 15.0f)
-	{
-		return TEXT("idle");
-	}
+	if (Speed2D < 15.0f) return TEXT("idle");
 	return bIsSprinting ? TEXT("run") : TEXT("walk");
 }

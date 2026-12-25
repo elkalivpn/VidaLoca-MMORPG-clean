@@ -29,12 +29,25 @@ def main() -> None:
         labels = [a.get_actor_label() for a in actors]
         cars = sum(1 for l in labels if "Fab_HeroVehicle" in l)
         chars = sum(1 for l in labels if "Fab_HeroCharacter" in l)
+        secrets = sum(1 for l in labels if l.startswith("Secret_secret_"))
         has_tileset = any("Spain_Photorealistic_3DTiles" in l for l in labels)
-        unreal.log(f"[QA City] {mp}: actors={len(actors)} cars={cars} chars={chars} tileset={has_tileset}")
+        unreal.log(f"[QA City] {mp}: actors={len(actors)} cars={cars} chars={chars} secrets={secrets} tileset={has_tileset}")
         if cars < 2:
             failures.append(f"LOW_CARS: {mp} ({cars})")
         if chars < 1:
             failures.append(f"LOW_CHARS: {mp} ({chars})")
+        if secrets < 3:
+            failures.append(f"LOW_SECRETS: {mp} ({secrets})")
+
+    for sfx in (
+        "/Game/VidaLoca/Audio/SFX_Gun_Pistol",
+        "/Game/VidaLoca/Audio/SFX_Melee_Punch",
+        "/Game/VidaLoca/Audio/SFX_Melee_Kick",
+        "/Game/VidaLoca/Audio/SFX_Car_Crash",
+        "/Game/VidaLoca/Audio/SFX_Secret_Discover",
+    ):
+        if not unreal.EditorAssetLibrary.does_asset_exist(sfx):
+            failures.append(f"MISSING_AUDIO: {sfx}")
 
     if not unreal.EditorAssetLibrary.does_asset_exist(CASINO_MAP):
         failures.append(f"MISSING_MAP: {CASINO_MAP}")

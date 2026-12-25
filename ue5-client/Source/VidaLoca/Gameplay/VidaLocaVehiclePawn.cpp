@@ -5,6 +5,7 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Gameplay/VidaLocaCharacter.h"
+#include "Gameplay/VidaLocaEffectsSubsystem.h"
 #include "Network/VidaLocaRealtimeSubsystem.h"
 
 AVidaLocaVehiclePawn::AVidaLocaVehiclePawn()
@@ -35,7 +36,21 @@ void AVidaLocaVehiclePawn::Tick(float DeltaSeconds)
 	SpeedKmh = SpeedCmSec * 0.036f;
 
 	const float LateralSpeed = FMath::Abs(FVector::DotProduct(GetActorRightVector(), Velocity));
+	const bool bWasDrifting = bIsDrifting;
 	bIsDrifting = SpeedKmh > 25.0f && (bHandbrakeActive || LateralSpeed > 260.0f);
+
+	const double NowSec = FPlatformTime::Seconds();
+	if (bIsDrifting && (!bWasDrifting || (NowSec - LastDriftSfxSec) > 1.2))
+	{
+		LastDriftSfxSec = NowSec;
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UVidaLocaEffectsSubsystem* Fx = GI->GetSubsystem<UVidaLocaEffectsSubsystem>())
+			{
+				Fx->PlayVehicleDrift(GetWorld(), GetActorLocation());
+			}
+		}
+	}
 
 	if (IsLocallyControlled() && CurrentDriver.IsValid())
 	{
@@ -134,6 +149,31 @@ bool AVidaLocaVehiclePawn::EnterVehicle(AVidaLocaCharacter* Driver)
 	return true;
 }
 
+void AVidaLocaVehiclePawn::NotifyHit(
+	UPrimitiveComponent* MyComp,
+	AActor* Other,
+	UPrimitiveComponent* OtherComp,
+	bool bSelfMoved,
+	FVector HitLocation,
+	FVector HitNormal,
+	FVector NormalImpulse,
+	const FHitResult& Hit)
+{
+	Super::NotifyHit(MyComp, Other, OtherComp, bSelfMoved, HitLocation, HitNormal, NormalImpulse, Hit);
+	const double NowSec = FPlatformTime::Seconds();
+	if (SpeedKmh >= 22.0f && (NowSec - LastCrashSfxSec) >= 0.45)
+	{
+		LastCrashSfxSec = NowSec;
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UVidaLocaEffectsSubsystem* Fx = GI->GetSubsystem<UVidaLocaEffectsSubsystem>())
+			{
+				Fx->PlayVehicleCrash(GetWorld(), HitLocation, SpeedKmh);
+			}
+		}
+	}
+}
+
 bool AVidaLocaVehiclePawn::ExitVehicle()
 {
 	AVidaLocaCharacter* Driver = CurrentDriver.Get();
@@ -157,4 +197,29 @@ bool AVidaLocaVehiclePawn::ExitVehicle()
 	CurrentDriver.Reset();
 	PC->Possess(Driver);
 	return true;
+}
+
+void AVidaLocaVehiclePawn::NotifyHit(
+	UPrimitiveComponent* MyComp,
+	AActor* Other,
+	UPrimitiveComponent* OtherComp,
+	bool bSelfMoved,
+	FVector HitLocation,
+	FVector HitNormal,
+	FVector NormalImpulse,
+	const FHitResult& Hit)
+{
+	Super::NotifyHit(MyComp, Other, OtherComp, bSelfMoved, HitLocation, HitNormal, NormalImpulse, Hit);
+	const double NowSec = FPlatformTime::Seconds();
+	if (SpeedKmh >= 22.0f && (NowSec - LastCrashSfxSec) >= 0.45)
+	{
+		LastCrashSfxSec = NowSec;
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UVidaLocaEffectsSubsystem* Fx = GI->GetSubsystem<UVidaLocaEffectsSubsystem>())
+			{
+				Fx->PlayVehicleCrash(GetWorld(), HitLocation, SpeedKmh);
+			}
+		}
+	}
 }

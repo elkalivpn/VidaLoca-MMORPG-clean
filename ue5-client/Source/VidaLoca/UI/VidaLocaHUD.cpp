@@ -10,7 +10,10 @@
 #include "GameFramework/GameUserSettings.h"
 #include "Gameplay/VidaLocaCasinoStation.h"
 #include "Gameplay/VidaLocaCharacter.h"
+#include "Gameplay/VidaLocaEffectsSubsystem.h"
+#include "Gameplay/VidaLocaExplorationSubsystem.h"
 #include "Gameplay/VidaLocaPoiActor.h"
+#include "Gameplay/VidaLocaSecretDiscovery.h"
 #include "Gameplay/VidaLocaVehiclePawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/DateTime.h"
@@ -334,6 +337,12 @@ void AVidaLocaHUD::HandleMmoResponse(
 		}
 		CasinoStatusBanner = ReelStr.IsEmpty() ? TEXT("Rodillos completados") : FString::Printf(TEXT("[ %s ]"), *ReelStr);
 		CasinoDetailLine = Narrative.Left(96);
+		if (UVidaLocaEffectsSubsystem* Fx = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVidaLocaEffectsSubsystem>() : nullptr)
+		{
+			bool bWon = false;
+			Data->TryGetBoolField(TEXT("won"), bWon);
+			Fx->PlayCasinoSound(GetWorld(), GetOwningPawn() ? GetOwningPawn()->GetActorLocation() : FVector::ZeroVector, bWon);
+		}
 		return;
 	}
 
@@ -611,6 +620,20 @@ void AVidaLocaHUD::ShowHitMarker()
 	HitMarkerExpiresSec = FPlatformTime::Seconds() + 0.18;
 }
 
+void AVidaLocaHUD::TriggerImpactFlash(const FLinearColor& Color, float DurationSec)
+{
+	ImpactFlashColor = Color;
+	ImpactFlashDurationSec = FMath::Max(0.05, static_cast<double>(DurationSec));
+	ImpactFlashExpiresSec = FPlatformTime::Seconds() + ImpactFlashDurationSec;
+}
+
+void AVidaLocaHUD::StartCinematicIntroBanner(const FString& Title, const FString& Subtitle, float DurationSec)
+{
+	IntroBannerTitle = Title;
+	IntroBannerSubtitle = Subtitle;
+	IntroBannerExpiresSec = FPlatformTime::Seconds() + FMath::Max(1.0, static_cast<double>(DurationSec));
+}
+
 void AVidaLocaHUD::PushNarrativeFeed(const FString& Text, bool bWarning)
 {
 	FVidaLocaHudFeedLine Line;
@@ -693,7 +716,28 @@ void AVidaLocaHUD::DrawMinimapRadar(UFont* Font, const FVidaLocaPlayerProfile& P
 	DrawRect(FLinearColor(0.02f, 0.025f, 0.04f, 0.78f), MapX, MapY, MapW, MapH);
 	DrawRect(FLinearColor(0.92f, 0.72f, 0.22f, 0.85f), MapX, MapY, MapW, 2.5f);
 
-	// Subtle radar grid cross
+	// Subtle radar grid with Fog-of-War explored vs unexplored sectors
+	const FString LevelName = UGameplayStatics::GetCurrentLevelName(this, true);
+	UVidaLocaExplorationSubsystem* Expl = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVidaLocaExplorationSubsystem>() : nullptr;
+	if (Expl)
+	{
+		const int32 G = UVidaLocaExplorationSubsystem::GridSize;
+		const float CellW = (MapW - 8.0f) / static_cast<float>(G);
+		const float CellH = (MapH - 8.0f) / static_cast<float>(G);
+		for (int32 gy = 0; gy < G; ++gy)
+		{
+			for (int32 gx = 0; gx < G; ++gx)
+			{
+				const bool bSeen = Expl->IsCellExplored(LevelName, gx, gy);
+				DrawRect(
+					bSeen ? FLinearColor(0.14f, 0.2f, 0.28f, 0.62f) : FLinearColor(0.01f, 0.01f, 0.02f, 0.82f),
+					MapX + 4.0f + gx * CellW,
+					MapY + 4.0f + gy * CellH,
+					CellW - 0.5f,
+					CellH - 0.5f);
+			}
+		}
+	}
 	DrawLine(Cx, MapY + 6.0f, Cx, MapY + MapH - 6.0f, FLinearColor(1.0f, 1.0f, 1.0f, 0.08f), 1.0f);
 	DrawLine(MapX + 6.0f, Cy, MapX + MapW - 6.0f, Cy, FLinearColor(1.0f, 1.0f, 1.0f, 0.08f), 1.0f);
 
@@ -728,6 +772,13 @@ void AVidaLocaHUD::DrawMinimapRadar(UFont* Font, const FVidaLocaPlayerProfile& P
 			{
 				PlotBlip(It->GetActorLocation(), FLinearColor(0.96f, 0.35f, 0.42f, 0.9f), 5.0f);
 			}
+			for (TActorIterator<AVidaLocaSecretDiscovery> It(World); It; ++It)
+			{
+				if (!It->bDiscovered && FVector::Dist2D(MyLoc, It->GetActorLocation()) < 1600.0f)
+				{
+					PlotBlip(It->GetActorLocation(), FLinearColor(1.0f, 0.88f, 0.25f, 1.0f), 6.0f);
+				}
+			}
 		}
 	}
 
@@ -735,15 +786,28 @@ void AVidaLocaHUD::DrawMinimapRadar(UFont* Font, const FVidaLocaPlayerProfile& P
 	DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 1.0f), Cx - 3.5f, Cy - 3.5f, 7.0f, 7.0f);
 	DrawText(TEXT("N"), FLinearColor(0.95f, 0.82f, 0.35f, 0.95f), Cx - 4.0f, MapY + 6.0f, Font, 0.72f);
 
-	// GTA-style Health & Armor/Stamina bars directly under radar
+	if (Expl)
+	{
+		DrawText(
+			FString::Printf(TEXT("%.0f%%"), Expl->GetExploredPercent(LevelName)),
+			FLinearColor(0.84f, 0.88f, 0.94f, 0.88f),
+			MapX + MapW - 38.0f,
+			MapY + 6.0f,
+			Font,
+			0.68f);
+	}
+
+	// GTA-style Health & Live Stamina bars directly under radar
 	const float BarY = MapY + MapH + 4.0f;
 	const float HalfW = (MapW - 4.0f) * 0.5f;
 	const float HpPct = FMath::Clamp(static_cast<float>(Profile.Health) / 100.0f, 0.0f, 1.0f);
+	const AVidaLocaCharacter* Char = GetOwningPawn() ? Cast<AVidaLocaCharacter>(GetOwningPawn()) : nullptr;
+	const float StamPct = Char ? FMath::Clamp(Char->Stamina / FMath::Max(1.0f, Char->MaxStamina), 0.0f, 1.0f) : 1.0f;
 	DrawRect(FLinearColor(0.08f, 0.1f, 0.12f, 0.85f), MapX, BarY, HalfW, 8.0f);
 	DrawRect(FLinearColor(0.18f, 0.82f, 0.42f, 0.95f), MapX, BarY, HalfW * HpPct, 8.0f);
 
 	DrawRect(FLinearColor(0.08f, 0.1f, 0.12f, 0.85f), MapX + HalfW + 4.0f, BarY, HalfW, 8.0f);
-	DrawRect(FLinearColor(0.22f, 0.72f, 0.98f, 0.95f), MapX + HalfW + 4.0f, BarY, HalfW * 0.85f, 8.0f);
+	DrawRect(FLinearColor(0.22f, 0.72f, 0.98f, 0.95f), MapX + HalfW + 4.0f, BarY, HalfW * StamPct, 8.0f);
 }
 
 void AVidaLocaHUD::DrawTacticalOverlay()
@@ -807,12 +871,21 @@ void AVidaLocaHUD::DrawTacticalOverlay()
 	if (PlayerChar && !bSeatedCasino)
 	{
 		DrawText(
-			FString::Printf(TEXT("%s  %d/%d"), *PlayerChar->EquippedWeaponName, PlayerChar->CurrentAmmo, PlayerChar->MaxAmmo),
-			FLinearColor(0.92f, 0.94f, 0.98f, 0.9f),
-			RightEdge - 210.0f,
+			PlayerChar->MaxAmmo > 0
+				? FString::Printf(TEXT("%s  %d/%d"), *PlayerChar->EquippedWeaponName, PlayerChar->CurrentAmmo, PlayerChar->CurrentReserveAmmo)
+				: FString::Printf(TEXT("%s  [Q/V/C]"), *PlayerChar->EquippedWeaponName),
+			FLinearColor(0.92f, 0.94f, 0.98f, 0.94f),
+			RightEdge - 250.0f,
 			90.0f,
 			Font,
 			0.82f);
+		DrawText(
+			FString::Printf(TEXT("EST %.0f  MAN %.0f  HAB %.0f"), PlayerChar->ActiveStability, PlayerChar->ActiveHandling, PlayerChar->WeaponSkillMastery),
+			FLinearColor(0.76f, 0.84f, 0.94f, 0.85f),
+			RightEdge - 250.0f,
+			110.0f,
+			Font,
+			0.72f);
 	}
 	else if (VehiclePawn)
 	{
@@ -924,6 +997,25 @@ void AVidaLocaHUD::DrawTacticalOverlay()
 	if (!bHasToken && !bAdultAgeConfirmed && bAdultGateVisible && !ActiveLoginWidget)
 	{
 		DrawAdultAgeGateOverlay(Font, W, H);
+	}
+
+	// 11. Visceral Impact / Blood / Crash Screen Flash
+	if (Now < ImpactFlashExpiresSec)
+	{
+		const float Remain = static_cast<float>((ImpactFlashExpiresSec - Now) / ImpactFlashDurationSec);
+		FLinearColor FadeColor = ImpactFlashColor;
+		FadeColor.A = FMath::Clamp(ImpactFlashColor.A * Remain, 0.0f, 0.45f);
+		DrawRect(FadeColor, 0.0f, 0.0f, W, H);
+	}
+
+	// 12. Emotional Cinematic Intro / Secret Discovery Letterbox Banner
+	if (Now < IntroBannerExpiresSec && !IntroBannerTitle.IsEmpty())
+	{
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.65f), 0.0f, 0.0f, W, 62.0f);
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.72f), 0.0f, H - 84.0f, W, 84.0f);
+		DrawRect(FLinearColor(0.96f, 0.76f, 0.22f, 0.95f), 0.0f, H - 84.0f, W, 2.5f);
+		DrawText(IntroBannerTitle, FLinearColor(0.98f, 0.86f, 0.36f, 1.0f), 42.0f, H - 70.0f, Font, 1.28f);
+		DrawText(IntroBannerSubtitle, FLinearColor(0.92f, 0.94f, 0.97f, 0.92f), 42.0f, H - 36.0f, Font, 0.84f);
 	}
 }
 
@@ -1096,8 +1188,19 @@ void AVidaLocaHUD::DrawSmartphoneOverlay(UFont* Font, const FVidaLocaPlayerProfi
 	}
 	else if (ActivePhoneScreen == EVidaLocaPhoneScreen::MapGps)
 	{
-		DrawText(TEXT("MAPA Y GPS ESPANA"), FLinearColor(0.22f, 0.85f, 1.0f, 1.0f), PhoneX + 18.0f, PhoneY + 128.0f, Font, 0.92f);
-		float Ry = PhoneY + 162.0f;
+		const FString LevelName = UGameplayStatics::GetCurrentLevelName(this, true);
+		const UVidaLocaExplorationSubsystem* Expl = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVidaLocaExplorationSubsystem>() : nullptr;
+		const float Pct = Expl ? Expl->GetExploredPercent(LevelName) : 0.0f;
+		const int32 FoundSecrets = Expl ? Expl->GetDiscoveredSecretsCount() : 0;
+		DrawText(TEXT("MAPA Y GPS ESPANA"), FLinearColor(0.22f, 0.85f, 1.0f, 1.0f), PhoneX + 18.0f, PhoneY + 122.0f, Font, 0.9f);
+		DrawText(
+			FString::Printf(TEXT("Descubierto: %.0f%%  |  Secretos: %d/%d"), Pct, FoundSecrets, UVidaLocaExplorationSubsystem::TotalWorldSecrets),
+			FLinearColor(0.98f, 0.82f, 0.3f, 0.96f),
+			PhoneX + 18.0f,
+			PhoneY + 144.0f,
+			Font,
+			0.74f);
+		float Ry = PhoneY + 172.0f;
 		RegisterTouchButton(FName(TEXT("HitBox_GPS_Madrid")), PhoneX + 18.0f, Ry, PhoneW - 36.0f, 44.0f, TEXT("Madrid · Gran Via"), FLinearColor(0.08f, 0.1f, 0.15f, 0.92f), FLinearColor(0.95f, 0.76f, 0.22f, 1.0f), Font, 0.86f); Ry += 52.0f;
 		RegisterTouchButton(FName(TEXT("HitBox_GPS_Marbella")), PhoneX + 18.0f, Ry, PhoneW - 36.0f, 44.0f, TEXT("Marbella · Puerto Banus"), FLinearColor(0.08f, 0.1f, 0.15f, 0.92f), FLinearColor(0.95f, 0.62f, 0.22f, 1.0f), Font, 0.86f); Ry += 52.0f;
 		RegisterTouchButton(FName(TEXT("HitBox_GPS_Barcelona")), PhoneX + 18.0f, Ry, PhoneW - 36.0f, 44.0f, TEXT("Barcelona · Gotico / Ramblas"), FLinearColor(0.08f, 0.1f, 0.15f, 0.92f), FLinearColor(0.28f, 0.82f, 0.98f, 1.0f), Font, 0.86f); Ry += 52.0f;
