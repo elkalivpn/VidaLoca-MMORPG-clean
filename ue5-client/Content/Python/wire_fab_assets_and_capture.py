@@ -21,7 +21,8 @@ DONE_MARKER = os.path.join(CAPTURES_DIR, "CAPTURE_DONE.txt")
 STREAM_WAIT_SECONDS = 22.0
 STREAM_MIN_TICKS = 90
 SETTLE_TICKS = 8
-FRAMES_PER_CITY = 90
+FRAMES_PER_CITY = 60
+QUIT_DELAY_TICKS = 25
 RES_X = 1920
 RES_Y = 1080
 
@@ -111,6 +112,8 @@ _state = {
     "captured_frames": 0,
     "found_vehicles": [],
     "found_characters": [],
+    "auto_quit": False,
+    "done_written": False,
 }
 
 
@@ -208,11 +211,22 @@ def wire_district_fab_and_cesium(cfg: dict, vehicle_bps: list, char_bps: list) -
         if ws:
             try_set_prop(ws, ("enable_world_bounds_checks", "bEnableWorldBoundsChecks"), False)
 
-    # Tune Cesium tileset sharpness (maximum real Google 3D Tiles detail)
+    # Tune Cesium tileset sharpness (maximum real Google 3D Tiles detail) + ensure token
+    ion_token = os.environ.get("CESIUM_ION_TOKEN", "").strip()
     actor_subsys = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     for actor in actor_subsys.get_all_level_actors():
         if actor.get_actor_label() == "Spain_Photorealistic_3DTiles":
             try_set_prop(actor, ("maximum_screen_space_error", "MaximumScreenSpaceError"), 6.0)
+            if ion_token:
+                cur_tok = ""
+                for prop in ("ion_access_token", "IonAccessToken"):
+                    try:
+                        cur_tok = str(actor.get_editor_property(prop) or "").strip()
+                        break
+                    except Exception:
+                        continue
+                if len(cur_tok) < 20:
+                    try_set_prop(actor, ("ion_access_token", "IonAccessToken"), ion_token)
 
     # Place 3 Matrix Awakens hero vehicles flush on wet asphalt deck (Z = 4.0)
     placements = [
@@ -280,20 +294,30 @@ def get_tileset_progress(tileset):
 
 def finish_capture():
     st = _state
+    if not st["done_written"]:
+        summary = {
+            "completed": True,
+            "found_vehicles": st["found_vehicles"],
+            "found_characters": st["found_characters"],
+            "captured_shots": st["captured_shots"],
+            "captured_frames": st["captured_frames"],
+        }
+        with open(DONE_MARKER, "w", encoding="utf-8") as fh:
+            json.dump(summary, fh, indent=2)
+        st["done_written"] = True
+        st["phase_ticks"] = 0
+        unreal.log(f"[VidaLoca Capture] ALL DONE -> {DONE_MARKER} ({len(st['captured_shots'])} shots, {st['captured_frames']} frames)")
+
+    if st["auto_quit"] and st["phase_ticks"] < QUIT_DELAY_TICKS:
+        return
+
     if st["handle"] is not None:
         unreal.unregister_slate_post_tick_callback(st["handle"])
         st["handle"] = None
 
-    summary = {
-        "completed": True,
-        "found_vehicles": st["found_vehicles"],
-        "found_characters": st["found_characters"],
-        "captured_shots": st["captured_shots"],
-        "captured_frames": st["captured_frames"],
-    }
-    with open(DONE_MARKER, "w", encoding="utf-8") as fh:
-        json.dump(summary, fh, indent=2)
-    unreal.log(f"[VidaLoca Capture] ALL DONE -> {DONE_MARKER} ({st['captured_shots']} shots, {st['captured_frames']} frames)")
+    if st["auto_quit"]:
+        unreal.log("[VidaLoca Capture] Auto-quitting Unreal Editor cleanly...")
+        unreal.SystemLibrary.quit_editor()
 
 
 def on_tick(delta_time: float):
@@ -382,11 +406,20 @@ def on_tick(delta_time: float):
         st["captured_frames"] += 1
 
 
-def main() -> None:
+def main(auto_quit: bool = False) -> None:
     os.makedirs(CAPTURES_DIR, exist_ok=True)
     os.makedirs(FRAMES_DIR, exist_ok=True)
     if os.path.exists(DONE_MARKER):
         os.remove(DONE_MARKER)
+
+    _state["auto_quit"] = auto_quit
+    _state["done_written"] = False
+    _state["city_idx"] = 0
+    _state["phase"] = "load_map"
+    _state["phase_ticks"] = 0
+    _state["frame_idx"] = 0
+    _state["captured_shots"] = []
+    _state["captured_frames"] = 0
 
     # Phase A: discover & wire Fab vehicles + MetaHumans into all 4 real-Spain maps
     vehicles, characters = discover_fab_blueprints()
@@ -396,8 +429,8 @@ def main() -> None:
         if unreal.EditorAssetLibrary.does_asset_exist(cfg["map_path"]):
             wire_district_fab_and_cesium(cfg, vehicles, characters)
 
-    # Phase B: non-blocking slate post-tick capture of 8 PNGs + 360 trailer frames
-    unreal.log("[VidaLoca Capture] Starting live UE 5.8 + Cesium capture pipeline...")
+    # Phase B: non-blocking slate post-tick capture of 8 PNGs + 240 trailer frames
+    unreal.log(f"[VidaLoca Capture] Starting live UE 5.8 + Cesium capture pipeline (auto_quit={auto_quit})...")
     _state["handle"] = unreal.register_slate_post_tick_callback(on_tick)
 
 
