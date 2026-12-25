@@ -50,12 +50,26 @@ CHARACTER_KEYWORDS = (
 )
 CHARACTER_EXCLUDE = ("anim", "abp", "controller", "component", "hud", "ui", "data", "widget", "vidaloca", "npc")
 
+PRIORITY_VEHICLE_BPS = [
+    "/Game/CitySampleVehicles/vehicle07_Car/BP_vehicle07_Car",
+    "/Game/CitySampleVehicles/vehicle12_Car/BP_vehicle12_Car",
+    "/Game/CitySampleVehicles/vehicle13_Car/BP_vehicle13_Car",
+    "/Game/CitySampleVehicles/vehicle06_Car/BP_vehicle06_Car",
+    "/Game/CitySampleVehicles/vehicle05_Car/BP_vehicle05_Car",
+    "/Game/CitySampleVehicles/vehicle02_Car/BP_vehicle02_Car",
+    "/Game/CitySampleVehicles/vehicle03_Car/BP_vehicle03_Car",
+]
+
+PRIORITY_CHARACTER_BPS = [
+    "/Game/CitySampleCrowd/Blueprints/BP_CrowdCharacter",
+]
+
 DISTRICTS = [
     {
         "city": "madrid",
         "map_path": "/Game/Maps/L_MadridCentro_GranVia",
         "hero_cam": ((-7800.0, -8200.0, 4800.0), (-26.0, 46.0, 0.0)),
-        "street_cam": ((-1850.0, -240.0, 210.0), (-4.0, 10.0, 0.0)),
+        "street_cam": ((-1450.0, -520.0, 175.0), (-5.0, 20.0, 0.0)),
         "fly_start": ((-9200.0, -6800.0, 4200.0), (-22.0, 36.0, 0.0)),
         "fly_end": ((-2600.0, -1800.0, 950.0), (-12.0, 28.0, 0.0)),
     },
@@ -63,7 +77,7 @@ DISTRICTS = [
         "city": "marbella",
         "map_path": "/Game/Maps/L_Marbella_PuertoBanus",
         "hero_cam": ((-7600.0, -7200.0, 4000.0), (-24.0, 42.0, 0.0)),
-        "street_cam": ((-1800.0, 210.0, 200.0), (-3.0, 12.0, 0.0)),
+        "street_cam": ((-1450.0, -520.0, 175.0), (-5.0, 20.0, 0.0)),
         "fly_start": ((-8800.0, -6200.0, 3800.0), (-21.0, 34.0, 0.0)),
         "fly_end": ((-2400.0, -1600.0, 900.0), (-11.0, 26.0, 0.0)),
     },
@@ -71,7 +85,7 @@ DISTRICTS = [
         "city": "barcelona",
         "map_path": "/Game/Maps/L_Barcelona_GoticoRamblas",
         "hero_cam": ((-7400.0, -7500.0, 4400.0), (-25.0, 45.0, 0.0)),
-        "street_cam": ((-1750.0, -180.0, 205.0), (-3.0, 14.0, 0.0)),
+        "street_cam": ((-1450.0, -520.0, 175.0), (-5.0, 20.0, 0.0)),
         "fly_start": ((-8600.0, -6400.0, 4100.0), (-22.0, 35.0, 0.0)),
         "fly_end": ((-2200.0, -1400.0, 920.0), (-11.0, 25.0, 0.0)),
     },
@@ -79,7 +93,7 @@ DISTRICTS = [
         "city": "ibiza",
         "map_path": "/Game/Maps/L_Ibiza_MarinaBotafoch",
         "hero_cam": ((-7300.0, -7100.0, 4100.0), (-24.0, 44.0, 0.0)),
-        "street_cam": ((-1800.0, 180.0, 205.0), (-4.0, 16.0, 0.0)),
+        "street_cam": ((-1450.0, -520.0, 175.0), (-5.0, 20.0, 0.0)),
         "fly_start": ((-8500.0, -6000.0, 3900.0), (-21.0, 35.0, 0.0)),
         "fly_end": ((-2300.0, -1500.0, 900.0), (-11.0, 27.0, 0.0)),
     },
@@ -127,8 +141,9 @@ def discover_fab_blueprints() -> tuple:
     reg = unreal.AssetRegistryHelpers.get_asset_registry()
     all_assets = reg.get_assets_by_path("/Game", recursive=True)
 
-    vehicles = []
-    characters = []
+    vehicles = [p for p in PRIORITY_VEHICLE_BPS if unreal.EditorAssetLibrary.does_asset_exist(p)]
+    characters = [p for p in PRIORITY_CHARACTER_BPS if unreal.EditorAssetLibrary.does_asset_exist(p)]
+
     for ad in all_assets:
         cls_name = str(ad.asset_class_path.asset_name) if hasattr(ad, "asset_class_path") else ""
         if cls_name != "Blueprint":
@@ -137,18 +152,20 @@ def discover_fab_blueprints() -> tuple:
         name = str(ad.asset_name)
         lower = f"{pkg}/{name}".lower()
 
+        if name in ("BP_Vehicle", "BP_trailer01_Truck"):
+            continue
         if any(k in lower for k in VEHICLE_KEYWORDS) and not any(x in name.lower() for x in VEHICLE_EXCLUDE):
-            vehicles.append(pkg)
+            if pkg not in vehicles:
+                vehicles.append(pkg)
         elif any(k in lower for k in CHARACTER_KEYWORDS) and not any(x in name.lower() for x in CHARACTER_EXCLUDE):
-            characters.append(pkg)
+            if pkg not in characters:
+                characters.append(pkg)
 
-    vehicles = sorted(set(vehicles))
-    characters = sorted(set(characters))
     unreal.log(f"[VidaLoca Fab] Discovered {len(vehicles)} vehicle BPs, {len(characters)} character/MetaHuman BPs")
     if vehicles:
-        unreal.log(f"[VidaLoca Fab] Vehicles sample: {vehicles[:6]}")
+        unreal.log(f"[VidaLoca Fab] Priority vehicles: {vehicles[:6]}")
     if characters:
-        unreal.log(f"[VidaLoca Fab] Characters sample: {characters[:6]}")
+        unreal.log(f"[VidaLoca Fab] Priority characters: {characters[:6]}")
     return vehicles, characters
 
 
@@ -191,16 +208,17 @@ def wire_district_fab_and_cesium(cfg: dict, vehicle_bps: list, char_bps: list) -
         if ws:
             try_set_prop(ws, ("enable_world_bounds_checks", "bEnableWorldBoundsChecks"), False)
 
-    # Tune Cesium tileset sharpness
+    # Tune Cesium tileset sharpness (maximum real Google 3D Tiles detail)
     actor_subsys = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     for actor in actor_subsys.get_all_level_actors():
         if actor.get_actor_label() == "Spain_Photorealistic_3DTiles":
-            try_set_prop(actor, ("maximum_screen_space_error", "MaximumScreenSpaceError"), 8.0)
+            try_set_prop(actor, ("maximum_screen_space_error", "MaximumScreenSpaceError"), 6.0)
 
-    # Place up to 2 hero Fab vehicles + 1 MetaHuman/Character on wet asphalt deck
+    # Place 3 Matrix Awakens hero vehicles flush on wet asphalt deck (Z = 4.0)
     placements = [
-        ("Fab_HeroVehicle_1", (-550.0, -180.0, 115.0), (0.0, 12.0, 0.0)),
-        ("Fab_HeroVehicle_2", (420.0, 260.0, 115.0), (0.0, -165.0, 0.0)),
+        ("Fab_HeroVehicle_1", (-450.0, -180.0, 4.0), (0.0, 14.0, 0.0)),
+        ("Fab_HeroVehicle_2", (320.0, 220.0, 4.0), (0.0, -162.0, 0.0)),
+        ("Fab_HeroVehicle_3", (-1100.0, 320.0, 4.0), (0.0, 8.0, 0.0)),
     ]
     for i, (label, loc, rot) in enumerate(placements):
         if not vehicle_bps:
@@ -210,12 +228,30 @@ def wire_district_fab_and_cesium(cfg: dict, vehicle_bps: list, char_bps: list) -
         if bp_cls:
             spawn_hero_actor_if_missing(bp_cls, label, loc, rot)
 
+    # Place 2 MetaHuman crowd characters beside the hero cars (capsule center Z = 92.0)
+    char_placements = [
+        ("Fab_HeroCharacter_1", (-820.0, -260.0, 92.0), (0.0, 12.0, 0.0)),
+        ("Fab_HeroCharacter_2", (-210.0, 180.0, 92.0), (0.0, -155.0, 0.0)),
+    ]
     if char_bps:
         mh_cls = load_bp_generated_class(char_bps[0])
         if mh_cls:
-            spawn_hero_actor_if_missing(
-                mh_cls, "Fab_HeroCharacter_1", (-900.0, -240.0, 115.0), (0.0, 8.0, 0.0)
-            )
+            for label, loc, rot in char_placements:
+                spawn_hero_actor_if_missing(mh_cls, label, loc, rot)
+
+    # Add warm key + neon rim PointLights so Lumen catches wet asphalt puddles & car clearcoat
+    def spawn_accent_light(label: str, loc: tuple, rgb: tuple, intensity: float, radius: float):
+        light = spawn_hero_actor_if_missing(unreal.PointLight, label, loc, (0.0, 0.0, 0.0))
+        if not light:
+            return
+        comp = light.get_editor_property("point_light_component") if hasattr(light, "point_light_component") else light.get_component_by_class(unreal.PointLightComponent)
+        if comp:
+            try_set_prop(comp, ("intensity",), intensity)
+            try_set_prop(comp, ("attenuation_radius",), radius)
+            try_set_prop(comp, ("light_color",), unreal.Color(rgb[0], rgb[1], rgb[2], 255))
+
+    spawn_accent_light("HeroCar_KeyLight", (-650.0, -480.0, 420.0), (255, 206, 148), 32000.0, 2600.0)
+    spawn_accent_light("HeroCar_RimNeon", (520.0, 420.0, 360.0), (255, 42, 130), 28000.0, 2400.0)
 
     level_subsys.save_current_level()
     unreal.log(f"[VidaLoca Fab] Wired & saved {map_path}")
