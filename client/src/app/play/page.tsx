@@ -429,36 +429,63 @@ export default function PlayPage() {
         </div>
       )}
 
-      {/* Desktop 13-tab navigation bar */}
-      <nav className="hidden md:flex flex-wrap gap-1 border-b border-zinc-800 px-2 py-1 bg-zinc-900/80">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium ${
-              tab === t.id
-                ? 'bg-amber-500/20 text-amber-300'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+      {/* Desktop navigation bar (docked 📱 Móvil button eliminates floating overlap) */}
+      <nav className="hidden md:flex flex-wrap items-center justify-between gap-1 border-b border-zinc-800 px-2 py-1 bg-zinc-900/80">
+        <div className="flex flex-wrap gap-1">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium ${
+                tab === t.id
+                  ? 'bg-amber-500/20 text-amber-300'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setPhoneOpen((v) => !v)}
+          title="Abrir Smartphone VidaOS [Tab]"
+          className={`shrink-0 flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-bold transition ${
+            phoneOpen
+              ? 'border-amber-400 bg-amber-500 text-zinc-950'
+              : 'border-zinc-700 bg-zinc-950 text-zinc-200 hover:border-amber-400/70 hover:text-amber-300'
+          }`}
+        >
+          <span>📱</span>
+          <span>Móvil</span>
+          <span className="rounded bg-black/25 px-1 py-0.5 text-[10px] font-mono">
+            Tab
+          </span>
+        </button>
       </nav>
 
       {/* Mobile compact section switcher for remaining tabs (bottom bar handles primary 6) */}
-      <div className="md:hidden relative border-b border-zinc-800 bg-zinc-900/85 px-3 py-1.5 flex items-center justify-between text-xs">
+      <div className="md:hidden relative border-b border-zinc-800 bg-zinc-900/85 px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
         <span className="font-semibold text-amber-300 truncate">
           Sección: {currentTabLabel}
         </span>
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen((v) => !v)}
-          className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-[11px] font-semibold text-zinc-200"
-        >
-          {mobileMenuOpen ? 'Cerrar ✕' : 'Más secciones ▾'}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setPhoneOpen((v) => !v)}
+            className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-[11px] font-semibold text-zinc-200"
+          >
+            📱 Móvil
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-[11px] font-semibold text-zinc-200"
+          >
+            {mobileMenuOpen ? 'Cerrar ✕' : 'Más secciones ▾'}
+          </button>
+        </div>
         {mobileMenuOpen && (
           <div className="absolute left-2 right-2 top-full mt-1 z-40 grid grid-cols-2 gap-1 rounded-xl border border-zinc-700 bg-zinc-950/95 p-2 shadow-2xl backdrop-blur-md">
             {tabs.map((t) => (
@@ -568,6 +595,7 @@ export default function PlayPage() {
         player={player}
         isPassive={isPassive}
         onTogglePassive={() => togglePassive()}
+        hideFloatingButton
       />
 
       {/* Mobile Bottom Quick-Navigation Bar */}

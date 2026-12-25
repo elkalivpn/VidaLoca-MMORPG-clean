@@ -20,7 +20,7 @@ export class ClientManifestController {
     const wsOrigin = origin.replace(/^http/, 'ws');
 
     return {
-      engine: 'Unreal Engine 5.5',
+      engine: 'Unreal Engine 5.8',
       minClientVersion: '0.1.0',
       latestClientVersion: '0.3.0-beta.1',
       ageRating: '18+',

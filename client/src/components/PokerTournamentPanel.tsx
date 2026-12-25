@@ -530,7 +530,9 @@ export default function PokerTournamentPanel() {
           real)
         </span>
       </div>
-      <span className="text-[10px] text-amber-300/70">cashoutAllowed: false</span>
+      <span className="text-[10px] text-amber-300/80">
+        Sin retiro a dinero real · Premio virtual
+      </span>
     </div>
   );
 

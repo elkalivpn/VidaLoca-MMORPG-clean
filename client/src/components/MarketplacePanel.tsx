@@ -61,6 +61,7 @@ export default function MarketplacePanel({
   const [quantity, setQuantity] = useState('1');
   const [priceEuros, setPriceEuros] = useState('500');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
 
   const load = useCallback(async () => {
@@ -88,6 +89,8 @@ export default function MarketplacePanel({
       }
     } catch {
       /* ignore */
+    } finally {
+      setLoading(false);
     }
   }, [token]);
 
@@ -230,7 +233,7 @@ export default function MarketplacePanel({
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            Mercado P2P ({listings.length})
+            Mercado P2P ({loading ? '…' : listings.length})
           </button>
           <button
             type="button"
@@ -241,7 +244,7 @@ export default function MarketplacePanel({
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            👑 Club VIP &amp; Tienda VC ({vipOffers.length})
+            👑 Club VIP &amp; Tienda VC ({loading ? '…' : vipOffers.length})
           </button>
           <button
             type="button"

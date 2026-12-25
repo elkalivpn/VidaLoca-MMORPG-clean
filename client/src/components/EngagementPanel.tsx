@@ -222,14 +222,18 @@ export default function EngagementPanel() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-zinc-100">
-              Racha de Conexión (Día {status?.loginStreak ?? 0}/7)
+              {status
+                ? `Racha de Conexión (Día ${status.loginStreak}/7)`
+                : 'Racha de Conexión'}
             </h3>
             <p className="text-xs text-zinc-400">
-              {status?.canClaimDaily
-                ? `Disponible ahora: Día ${status.nextDay} (+${status.nextReward.euros.toLocaleString('es-ES')} €, +${status.nextReward.xp} XP${status.nextReward.vidaCoins ? `, +${status.nextReward.vidaCoins} VC` : ''})`
-                : status?.nextClaimAt
-                  ? `Próxima recompensa disponible a las ${new Date(status.nextClaimAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`
-                  : 'Reclamado hoy — vuelve mañana para continuar la racha.'}
+              {!status
+                ? 'Cargando estado de tu racha diaria…'
+                : status.canClaimDaily
+                  ? `Disponible ahora: Día ${status.nextDay} (+${status.nextReward.euros.toLocaleString('es-ES')} €, +${status.nextReward.xp} XP${status.nextReward.vidaCoins ? `, +${status.nextReward.vidaCoins} VC` : ''})`
+                  : status.nextClaimAt
+                    ? `Próxima recompensa disponible a las ${new Date(status.nextClaimAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`
+                    : 'Reclamado hoy — vuelve mañana para continuar la racha.'}
             </p>
           </div>
           <button
@@ -246,9 +250,11 @@ export default function EngagementPanel() {
           >
             {busyId === 'daily'
               ? 'Reclamando…'
-              : status?.canClaimDaily
-                ? `Reclamar Día ${status.nextDay}`
-                : 'Ya reclamado hoy ✓'}
+              : !status
+                ? 'Cargando…'
+                : status.canClaimDaily
+                  ? `Reclamar Día ${status.nextDay}`
+                  : 'Ya reclamado hoy ✓'}
           </button>
         </div>
 
@@ -493,7 +499,9 @@ export default function EngagementPanel() {
                         [{p.clanTag}]
                       </span>
                     )}
-                    <span className="text-zinc-500">Nv.{p.level}</span>
+                    {lbTab !== 'topLevel' && (
+                      <span className="text-zinc-500">Nv.{p.level}</span>
+                    )}
                   </div>
                   <div className="text-right font-medium text-zinc-200">
                     {lbTab === 'mostWanted'

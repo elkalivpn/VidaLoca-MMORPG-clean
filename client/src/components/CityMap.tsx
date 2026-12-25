@@ -180,8 +180,18 @@ const OFFLINE_SPAIN_STYLE: maplibregl.StyleSpecification = {
     },
   ],
 };
-const SPAIN_CENTER: [number, number] = [-3.7038, 40.4168];
-const SPAIN_ZOOM = 5.5;
+const SPAIN_CENTER: [number, number] = [-3.2, 39.8];
+const SPAIN_ZOOM = 5.05;
+
+const MAJOR_PIN_IDS = new Set([
+  'madrid_centro',
+  'puerto_banus',
+  'barcelona_gotico',
+  'ibiza_daltvila',
+  'sevilla_triana',
+  'bilbao_abando',
+  'valencia_puerto',
+]);
 
 const MARKER_OFFSETS: Record<string, [number, number]> = {
   madrid_centro: [-18, 6],
@@ -613,10 +623,16 @@ export default function CityMap({
       ring.style.boxShadow = `0 0 12px ${hex}`;
       el.appendChild(ring);
 
+      const isMajor = MAJOR_PIN_IDS.has(zone.id);
       const labelWrap = document.createElement('span');
-      labelWrap.className =
-        'mt-1 flex items-center gap-1 rounded bg-zinc-950/90 px-1.5 py-0.5 text-[10px] font-medium text-zinc-100 border border-zinc-800 whitespace-nowrap shadow-md';
-      labelWrap.textContent = zone.name;
+      labelWrap.className = `mt-1 flex items-center gap-1 rounded bg-zinc-950/92 px-1.5 py-0.5 text-[10px] font-medium text-zinc-100 border border-zinc-800 whitespace-nowrap shadow-md transition-opacity ${
+        isHere || isSelected
+          ? 'opacity-100'
+          : isMajor
+            ? 'opacity-90 group-hover:opacity-100'
+            : 'pointer-events-none opacity-0 group-hover:opacity-100'
+      }`;
+      labelWrap.textContent = isHere || isSelected ? zone.name : zone.city;
 
       if (isHere) {
         const youBadge = document.createElement('span');

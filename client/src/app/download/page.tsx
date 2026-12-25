@@ -216,7 +216,7 @@ export default function DownloadPortalPage() {
                   PEGI 18 · +18
                 </span>
                 <span className="border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-amber-300">
-                  {manifest?.engine ?? 'Unreal Engine 5.5'}
+                  {manifest?.engine ?? 'Unreal Engine 5.8'}
                 </span>
                 <span className="border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-zinc-300">
                   v{manifest?.latestClientVersion ?? '0.3.0-beta.1'}
@@ -227,7 +227,7 @@ export default function DownloadPortalPage() {
               </div>
 
               <h1 className="font-display text-5xl uppercase leading-[0.9] tracking-wide text-white sm:text-7xl">
-                Unreal Engine 5.5 · Cliente Nativo
+                Unreal Engine 5.8 · Cliente Nativo
               </h1>
               <p className="max-w-2xl text-sm leading-relaxed text-zinc-300 sm:text-base">
                 Iluminación global Lumen, geometría Nanite, personajes
@@ -257,7 +257,7 @@ export default function DownloadPortalPage() {
               <div className="overflow-hidden border border-zinc-800">
                 <img
                   src="/images/key-art-hero.png"
-                  alt="VidaLoca MMORPG en Unreal Engine 5.5"
+                  alt="VidaLoca MMORPG en Unreal Engine 5.8"
                   className="aspect-video w-full object-cover"
                 />
               </div>

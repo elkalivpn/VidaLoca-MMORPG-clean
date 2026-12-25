@@ -104,7 +104,7 @@ export default function LoginPage() {
             </p>
             <div className="flex flex-wrap gap-3 pt-2 text-[11px] font-semibold uppercase tracking-widest text-zinc-400">
               <span className="border border-zinc-800 bg-zinc-900/70 px-3 py-1.5">
-                Unreal Engine 5.5
+                Unreal Engine 5.8
               </span>
               <span className="border border-zinc-800 bg-zinc-900/70 px-3 py-1.5">
                 Progresión Persistente

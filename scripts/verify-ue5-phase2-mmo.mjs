@@ -153,22 +153,33 @@ async function run() {
       token,
       body: { bet: 10, currency: 'EUR' },
     });
-    if (!bjStart?.handId) {
-      throw new Error('POST /api/casino/blackjack/start did not return handId');
+    if (bjStart?.handId) {
+      pass('POST /api/casino/blackjack/start', `handId=${bjStart.handId}`);
+      await sleep(500);
+      const bjAction = await apiRequest('/casino/blackjack/action', {
+        method: 'POST',
+        token,
+        body: { handId: bjStart.handId, action: 'STAND' },
+      });
+      pass(
+        'POST /api/casino/blackjack/action',
+        `status=${bjAction?.status ?? bjAction?.outcome ?? 'resolved'}`,
+      );
+    } else if (
+      bjStart?.status &&
+      ['PLAYER_BLACKJACK', 'DEALER_BLACKJACK', 'PLAYER_WIN', 'DEALER_WIN', 'PUSH', 'FINISHED'].includes(
+        bjStart.status,
+      )
+    ) {
+      pass(
+        'POST /api/casino/blackjack/start (instant natural/resolved)',
+        `status=${bjStart.status}`,
+      );
+    } else {
+      throw new Error(
+        `POST /api/casino/blackjack/start returned unexpected payload: ${JSON.stringify(bjStart).slice(0, 180)}`,
+      );
     }
-    pass('POST /api/casino/blackjack/start', `handId=${bjStart.handId}`);
-
-    await sleep(500);
-
-    const bjAction = await apiRequest('/casino/blackjack/action', {
-      method: 'POST',
-      token,
-      body: { handId: bjStart.handId, action: 'STAND' },
-    });
-    pass(
-      'POST /api/casino/blackjack/action',
-      `status=${bjAction?.status ?? bjAction?.outcome ?? 'resolved'}`,
-    );
 
     // Heist join DTO probe (nonexistent lobby -> expects 404 NotFound, NOT 400 DTO ValidationError)
     const heistProbe = await apiProbe('/heists/probe-missing-lobby/join', {

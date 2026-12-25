@@ -25,6 +25,7 @@ interface InGamePhoneProps {
   player: Player;
   isPassive?: boolean;
   onTogglePassive?: () => void;
+  hideFloatingButton?: boolean;
 }
 
 const PHONE_APPS: Array<{
@@ -123,6 +124,7 @@ export default function InGamePhone({
   player,
   isPassive = false,
   onTogglePassive,
+  hideFloatingButton = false,
 }: InGamePhoneProps) {
   const [clockText, setClockText] = useState('22:00');
 
@@ -162,23 +164,25 @@ export default function InGamePhone({
 
   return (
     <>
-      {/* Floating 📱 Móvil Toggle Button */}
-      <button
-        type="button"
-        onClick={onToggle}
-        title="Abrir Smartphone VidaOS [Tab]"
-        className={`fixed bottom-20 right-4 z-40 flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-bold shadow-2xl backdrop-blur-md transition ${
-          open
-            ? 'border-amber-400 bg-amber-500 text-zinc-950'
-            : 'border-zinc-700/90 bg-zinc-950/90 text-zinc-100 hover:border-amber-400/70 hover:text-amber-300'
-        }`}
-      >
-        <span>📱</span>
-        <span>Móvil</span>
-        <span className="hidden sm:inline rounded bg-black/25 px-1.5 py-0.5 text-[10px] font-mono">
-          Tab
-        </span>
-      </button>
+      {/* Floating 📱 Móvil Toggle Button (hidden when docked in top bar) */}
+      {!hideFloatingButton && (
+        <button
+          type="button"
+          onClick={onToggle}
+          title="Abrir Smartphone VidaOS [Tab]"
+          className={`fixed bottom-20 right-4 z-40 flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-bold shadow-2xl backdrop-blur-md transition ${
+            open
+              ? 'border-amber-400 bg-amber-500 text-zinc-950'
+              : 'border-zinc-700/90 bg-zinc-950/90 text-zinc-100 hover:border-amber-400/70 hover:text-amber-300'
+          }`}
+        >
+          <span>📱</span>
+          <span>Móvil</span>
+          <span className="hidden sm:inline rounded bg-black/25 px-1.5 py-0.5 text-[10px] font-mono">
+            Tab
+          </span>
+        </button>
+      )}
 
       {/* Smartphone Overlay */}
       {open && (

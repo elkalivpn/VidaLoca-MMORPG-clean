@@ -21,13 +21,13 @@ const SITE_URL =
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: 'VidaLoca MMORPG (+18) — Mundo Abierto en España · Unreal Engine 5.5',
+  title: 'VidaLoca MMORPG (+18) — Mundo Abierto en España · Unreal Engine 5.8',
   description:
-    'VidaLoca MMORPG (+18): mundo abierto persistente ambientado en Madrid, Marbella, Barcelona y Valencia sobre Unreal Engine 5.5 para Windows, macOS y Android.',
+    'VidaLoca MMORPG (+18): mundo abierto persistente ambientado en Madrid, Marbella, Barcelona e Ibiza sobre Unreal Engine 5.8 para Windows, macOS y Android.',
   keywords: [
     'VidaLoca MMORPG',
     'mundo abierto españa',
-    'MMORPG Unreal Engine 5.5',
+    'MMORPG Unreal Engine 5.8',
     'videojuego mundo abierto +18',
     'roleplay españa',
     'Madrid Gran Via videojuego',
@@ -52,9 +52,9 @@ export const metadata: Metadata = {
     apple: '/icons/icon-192.png',
   },
   openGraph: {
-    title: 'VidaLoca MMORPG (+18) — España es tuya · Unreal Engine 5.5',
+    title: 'VidaLoca MMORPG (+18) — España es tuya · Unreal Engine 5.8',
     description:
-      'Mundo abierto persistente en España (+18): Madrid, Marbella, Barcelona y Valencia con iluminación Lumen, física realista de conducción, facciones y economía viva.',
+      'Mundo abierto persistente en España (+18): Madrid, Marbella, Barcelona e Ibiza con iluminación Lumen, física realista de conducción, facciones y economía viva.',
     url: SITE_URL,
     siteName: 'VidaLoca MMORPG (+18)',
     locale: 'es_ES',
@@ -85,7 +85,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'VidaLoca MMORPG (+18) — Mundo Abierto en España',
     description:
-      'Mundo abierto en Madrid, Marbella, Barcelona y Valencia sobre Unreal Engine 5.5 para Windows, macOS y Android.',
+      'Mundo abierto en Madrid, Marbella, Barcelona e Ibiza sobre Unreal Engine 5.8 para Windows, macOS y Android.',
     images: ['/images/vidaloca-logo.png', '/images/key-art-hero.png'],
   },
 };
@@ -99,7 +99,7 @@ const STRUCTURED_DATA = {
       name: 'VidaLoca MMORPG (+18)',
       alternateName: ['VidaLoca', 'VidaLoca RP'],
       description:
-        'MMORPG de mundo abierto (+18) ambientado en ciudades españolas sobre Unreal Engine 5.5, con servidor autoritativo persistente, facciones, economía viva y soporte nativo de mandos.',
+        'MMORPG de mundo abierto (+18) ambientado en ciudades españolas sobre Unreal Engine 5.8, con servidor autoritativo persistente, facciones, economía viva y soporte nativo de mandos.',
       url: SITE_URL,
       image: `${SITE_URL}/images/vidaloca-logo.png`,
       genre: ['MMORPG', 'Open World', 'Action', 'Roleplay', 'Racing'],
@@ -120,13 +120,13 @@ const STRUCTURED_DATA = {
     {
       '@type': 'SoftwareApplication',
       '@id': `${SITE_URL}/#software`,
-      name: 'VidaLoca MMORPG — Cliente Nativo UE 5.5',
+      name: 'VidaLoca MMORPG — Cliente Nativo UE 5.8',
       operatingSystem: 'Windows 64-bit (DX12), macOS (Metal), Android (Vulkan)',
       applicationCategory: 'GameApplication',
       url: SITE_URL,
       downloadUrl: `${SITE_URL}/download`,
       featureList: [
-        'Unreal Engine 5.5 con iluminación global Lumen y geometría Nanite',
+        'Unreal Engine 5.8 con iluminación global Lumen y geometría Nanite',
         'Física vehicular Chaos Vehicles con soporte nativo de DualSense y Xbox',
         'Facciones urbanas, economía persistente y equilibrio Zero Pay-to-Win',
         'Protección Anti-RDM, Modo Pasivo y Zonas Seguras en cada distrito',

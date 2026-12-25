@@ -6,7 +6,7 @@ describe('ClientManifestController', () => {
     const controller = new ClientManifestController();
     const manifest = controller.getManifest();
 
-    expect(manifest.engine).toBe('Unreal Engine 5.5');
+    expect(manifest.engine).toBe('Unreal Engine 5.8');
     expect(manifest.ageRating).toBe('18+');
     expect(manifest.apiBaseUrl).toBe(
       'https://vidaloca-api.nexusaiholding.com/api',

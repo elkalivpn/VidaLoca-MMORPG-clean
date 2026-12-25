@@ -51,12 +51,11 @@ const DISTRICT_PHRASES = [
 ];
 
 const TACTICAL_TIPS = [
-  'Pulsa [F] en la calle para sacar o guardar tu vehículo al instante.',
-  'Mantén [Espacio] al girar para derrapar y encadenar un Combo de Drift.',
-  'Pulsa [Q] para disparar o [V] para pelear cuerpo a cuerpo en PvP.',
-  'Mantén [Shift] al conducir para activar el Turbo con llamas de escape.',
-  'Pulsa [E] frente a las balizas iluminadas para acceder a Movidas y Garaje.',
-  'Visita la pestaña 🎰 Casino +18 para probar suerte en Ruleta, Blackjack y Dados.',
+  'Empieza por 📖 Historia +18: tus decisiones cambian facción, recompensas y final entre 4 ciudades.',
+  'En 🎰 Casino +18 → ♠️ Poker PvP puedes abrir mesas Freeroll gratis (0 VC) contra bots o jugadores.',
+  'Entrena tus habilidades en Skills / BP y sigue tu progreso en la Temporada 1: Ruta Ibérica e Insular.',
+  'Pulsa [Tab] o el botón 📱 Móvil en la barra superior para abrir el smartphone VidaOS.',
+  'Descarga el cliente nativo Unreal Engine 5.8 para disfrutar de España Real con Google 3D Tiles y Lumen.',
 ];
 
 function resolveInitialSceneIndex(zoneName?: string): number {

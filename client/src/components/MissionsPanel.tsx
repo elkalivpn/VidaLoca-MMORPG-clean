@@ -41,11 +41,15 @@ export default function MissionsPanel({
   const [squadCodeInput, setSquadCodeInput] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [busy, setBusy] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
   const [errMsg, setErrMsg] = useState('');
 
   const load = useCallback(async () => {
-    if (!token) return;
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     try {
       const [tpls, mine, coop] = await Promise.all([
         api.missionTemplates() as Promise<MissionTemplate[]>,
@@ -59,6 +63,8 @@ export default function MissionsPanel({
       setTemplates([]);
       setMyMissions([]);
       setOpenSquads([]);
+    } finally {
+      setLoading(false);
     }
   }, [token]);
 
@@ -239,19 +245,27 @@ export default function MissionsPanel({
             [
               {
                 id: 'STORY',
-                label: `Historia (${templates.filter((t) => (t.mode ?? 'ONLINE_SOLO') === 'STORY').length})`,
+                label: loading
+                  ? 'Historia (…)'
+                  : `Historia (${templates.filter((t) => (t.mode ?? 'ONLINE_SOLO') === 'STORY').length})`,
               },
               {
                 id: 'ONLINE_SOLO',
-                label: `Online Individual (${templates.filter((t) => (t.mode ?? 'ONLINE_SOLO') === 'ONLINE_SOLO').length})`,
+                label: loading
+                  ? 'Online Individual (…)'
+                  : `Online Individual (${templates.filter((t) => (t.mode ?? 'ONLINE_SOLO') === 'ONLINE_SOLO').length})`,
               },
               {
                 id: 'ONLINE_COOP',
-                label: `Online con Amigos (${templates.filter((t) => (t.mode ?? 'ONLINE_SOLO') === 'ONLINE_COOP').length})`,
+                label: loading
+                  ? 'Online con Amigos (…)'
+                  : `Online con Amigos (${templates.filter((t) => (t.mode ?? 'ONLINE_SOLO') === 'ONLINE_COOP').length})`,
               },
               {
                 id: 'MY',
-                label: `En curso / Completadas (${activeOrCompletedMissions.length})`,
+                label: loading
+                  ? 'En curso / Completadas (…)'
+                  : `En curso / Completadas (${activeOrCompletedMissions.length})`,
               },
             ] as Array<{ id: MissionTab; label: string }>
           ).map((item) => (
@@ -574,8 +588,13 @@ export default function MissionsPanel({
       {tab !== 'MY' && (
         <div>
           <h3 className="mb-2 text-sm font-semibold text-zinc-300">
-            Catálogo · {MODE_LABELS[tab]} ({filteredTemplates.length})
+            Catálogo · {MODE_LABELS[tab]} ({loading ? '…' : filteredTemplates.length})
           </h3>
+          {loading ? (
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-6 text-xs text-zinc-400 animate-pulse">
+              Cargando contratos disponibles en España...
+            </div>
+          ) : (
           <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {filteredTemplates.map((t) => {
               const isActive = activeTemplateIds.has(t.id);
@@ -738,6 +757,7 @@ export default function MissionsPanel({
               );
             })}
           </ul>
+          )}
         </div>
       )}
     </div>
