@@ -156,8 +156,33 @@ def build_casino_map():
 
     level_subsys = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     actor_subsys = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    ue_subsys = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
 
-    level_subsys.new_level(CASINO_MAP_PATH)
+    if unreal.EditorAssetLibrary.does_asset_exist(CASINO_MAP_PATH):
+        loaded = level_subsys.load_level(CASINO_MAP_PATH)
+        if not loaded:
+            raise RuntimeError(f"[VidaLoca Casino] ABORT: failed to load existing {CASINO_MAP_PATH}")
+    else:
+        created = level_subsys.new_level(CASINO_MAP_PATH)
+        if not created:
+            raise RuntimeError(f"[VidaLoca Casino] ABORT: failed to create {CASINO_MAP_PATH}")
+
+    active_world = ue_subsys.get_editor_world()
+    active_name = active_world.get_name() if active_world else ""
+    if "L_Casino_Madrid_Luxury" not in active_name:
+        raise RuntimeError(
+            f"[VidaLoca Casino] ABORT: active world is '{active_name}', expected L_Casino_Madrid_Luxury — refusing to overwrite wrong map!"
+        )
+
+    # Cleanly remove all existing actors inside L_Casino_Madrid_Luxury before rebuilding sculpted layout
+    for existing in list(actor_subsys.get_all_level_actors()):
+        cls_name = existing.get_class().get_name()
+        if cls_name in ("WorldSettings", "Brush"):
+            continue
+        try:
+            actor_subsys.destroy_actor(existing)
+        except Exception:
+            pass
 
     # Grand Hall Dimensions: 36m (X: -1800..1800) x 28m (Y: -1400..1400) x 9m (Z: 0..900)
     spawn_box(actor_subsys, cube_mesh, mats["marble"], "Casino_MarbleFloor", (0, 0, -20), (36.0, 28.0, 0.4))

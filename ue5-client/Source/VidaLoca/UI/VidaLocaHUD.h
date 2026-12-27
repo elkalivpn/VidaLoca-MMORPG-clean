@@ -152,6 +152,7 @@ private:
 	bool bPhoneVisible = false;
 	bool bAdultAgeConfirmed = false;
 	bool bAdultGateVisible = false;
+	bool bCinematicCaptureMode = false;
 	EVidaLocaPhoneScreen ActivePhoneScreen = EVidaLocaPhoneScreen::Home;
 	TArray<FVidaLocaCanvasHitBox> CanvasHitBoxes;
 

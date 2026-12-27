@@ -16,8 +16,10 @@
 #include "Gameplay/VidaLocaSecretDiscovery.h"
 #include "Gameplay/VidaLocaVehiclePawn.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
 #include "Misc/DateTime.h"
 #include "Misc/PackageName.h"
+#include "Misc/Parse.h"
 #include "Network/VidaLocaApiSubsystem.h"
 #include "Network/VidaLocaMmoSubsystem.h"
 #include "Network/VidaLocaRealtimeSubsystem.h"
@@ -31,6 +33,16 @@
 void AVidaLocaHUD::BeginPlay()
 {
 	Super::BeginPlay();
+
+	const TCHAR* CmdLine = FCommandLine::Get();
+	bCinematicCaptureMode = FParse::Param(CmdLine, TEXT("CinematicCapture"))
+		|| FParse::Param(CmdLine, TEXT("NoHud"))
+		|| FString(CmdLine).Contains(TEXT("MovieSceneCaptureType"));
+	if (bCinematicCaptureMode)
+	{
+		bShowHUD = false;
+		return;
+	}
 
 	if (APlayerController* PC = GetOwningPlayerController())
 	{
@@ -720,6 +732,10 @@ void AVidaLocaHUD::SetWorldEventBanner(const FVidaLocaWorldEvent& EventData)
 void AVidaLocaHUD::DrawHUD()
 {
 	Super::DrawHUD();
+	if (bCinematicCaptureMode || !bShowHUD)
+	{
+		return;
+	}
 	CanvasHitBoxes.Reset();
 
 	if (!ActiveHudWidget && Canvas)

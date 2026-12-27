@@ -27,6 +27,23 @@ CITY_CESIUM_WGS84 = {
     "/Game/Maps/L_Ibiza_MarinaBotafoch":    (38.9144,  1.4481, 52.5),
 }
 WARM_GOLD_OVERRIDE_LIGHTS = ("Botafoch_Magenta", "Neon_Casino_Crimson", "Gotico_Crimson_Sign")
+STRAY_CASINO_PREFIXES = (
+    "Casino_",
+    "Col_",
+    "ColRing",
+    "Chandelier_",
+    "Slot_",
+    "BJ_",
+    "Roulette_",
+    "Poker_",
+    "Croupier_BJ_",
+    "Station_Slot_",
+    "Station_Blackjack_",
+    "Station_Roulette_",
+    "Station_Poker_",
+    "Station_Exit_",
+    "ExitDoor_",
+)
 CASINO_MAP = "/Game/Maps/L_Casino_Madrid_Luxury"
 
 
@@ -69,8 +86,41 @@ def tune_city_maps():
         level_subsys.load_level(mp)
         sun_cfg = CITY_SUN_TUNING.get(mp)
         has_ppv = False
-        for a in actor_subsys.get_all_level_actors():
+        purged_casino = 0
+        removed_cesium = 0
+        for a in list(actor_subsys.get_all_level_actors()):
             lbl = a.get_actor_label()
+            cls_name = a.get_class().get_name()
+
+            # Purge any stray Casino actors accidentally spawned into city maps (never touch entrance portals)
+            if not lbl.startswith("Portal_GranCasino_") and lbl.startswith(STRAY_CASINO_PREFIXES):
+                try:
+                    actor_subsys.destroy_actor(a)
+                    purged_casino += 1
+                    continue
+                except Exception:
+                    pass
+
+            # Remove street-level Cesium aerial photogrammetry & hardcoded attribution watermark actors
+            if (
+                lbl in ("Spain_Photorealistic_3DTiles", "Spain_CesiumGeoreference")
+                or "Cesium3DTileset" in cls_name
+                or "CesiumGeoreference" in cls_name
+                or "CesiumCreditSystem" in cls_name
+            ):
+                try:
+                    actor_subsys.destroy_actor(a)
+                    removed_cesium += 1
+                    continue
+                except Exception:
+                    pass
+
+            if lbl in ("GranVia_WalkableRoadDeck", "District_WalkableRoadDeck"):
+                try:
+                    a.set_actor_location(unreal.Vector(0.0, 0.0, -25.0), False, True)
+                    a.set_actor_scale3d(unreal.Vector(120.0, 120.0, 0.5))
+                except Exception:
+                    pass
 
             if sun_cfg and isinstance(a, unreal.DirectionalLight):
                 try:
@@ -168,7 +218,10 @@ def tune_city_maps():
                 clamp_ppv(ppv)
 
         level_subsys.save_current_level()
-        unreal.log(f"[VidaLoca Polish] Balanced lighting/fog/Cesium on {mp}")
+        unreal.log(
+            f"[VidaLoca Polish] Balanced lighting/fog on {mp} "
+            f"(purged_casino={purged_casino}, removed_cesium={removed_cesium})"
+        )
 
 
 def tune_casino_map():
