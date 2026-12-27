@@ -48,14 +48,24 @@ def load_bp_class(pkg_path: str):
         return None
 
 
-def spawn_if_missing(actor_subsys, actor_cls, label: str, loc: tuple, rot: tuple):
+def spawn_or_update(actor_subsys, actor_cls, label: str, loc: tuple, rot_obj: unreal.Rotator):
+    vec = unreal.Vector(*loc)
     for existing in actor_subsys.get_all_level_actors():
         if existing.get_actor_label() == label:
+            try:
+                existing.set_actor_location_and_rotation(vec, rot_obj, False, True)
+            except Exception:
+                try:
+                    existing.set_actor_location(vec, False, True)
+                except Exception:
+                    pass
+                try:
+                    existing.set_actor_rotation(rot_obj, False)
+                except Exception:
+                    pass
             return existing
     try:
-        spawned = actor_subsys.spawn_actor_from_class(
-            actor_cls, unreal.Vector(*loc), unreal.Rotator(*rot)
-        )
+        spawned = actor_subsys.spawn_actor_from_class(actor_cls, vec, rot_obj)
         if spawned:
             spawned.set_actor_label(label)
         return spawned
@@ -85,13 +95,13 @@ def main() -> None:
     ue_subsys = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
 
     car_spots = [
-        ("Fab_HeroVehicle_1", (-450.0, -180.0, 4.0), (0.0, 14.0, 0.0)),
-        ("Fab_HeroVehicle_2", (320.0, 220.0, 4.0), (0.0, -162.0, 0.0)),
-        ("Fab_HeroVehicle_3", (-1100.0, 320.0, 4.0), (0.0, 8.0, 0.0)),
+        ("Fab_HeroVehicle_1", (-450.0, -180.0, 4.0), 14.0),
+        ("Fab_HeroVehicle_2", (320.0, 220.0, 4.0), -162.0),
+        ("Fab_HeroVehicle_3", (-1100.0, 320.0, 4.0), 8.0),
     ]
     char_spots = [
-        ("Fab_HeroCharacter_1", (-820.0, -260.0, 92.0), (0.0, 12.0, 0.0)),
-        ("Fab_HeroCharacter_2", (-210.0, 180.0, 92.0), (0.0, -155.0, 0.0)),
+        ("Fab_HeroCharacter_1", (-820.0, -260.0, 92.0), 12.0),
+        ("Fab_HeroCharacter_2", (-210.0, 180.0, 92.0), -155.0),
     ]
 
     for map_path in MAPS:
@@ -116,27 +126,36 @@ def main() -> None:
                 if ion_token:
                     try_set_prop(actor, ("ion_access_token", "IonAccessToken"), ion_token)
 
-        for i, (label, loc, rot) in enumerate(car_spots):
+        for i, (label, loc, yaw_deg) in enumerate(car_spots):
             if not vehicle_classes:
                 break
             _, vcls = vehicle_classes[i % len(vehicle_classes)]
-            if spawn_if_missing(actor_subsys, vcls, label, loc, rot):
+            rot_obj = unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw_deg)
+            if spawn_or_update(actor_subsys, vcls, label, loc, rot_obj):
                 placed += 1
 
         if char_cls:
             _, ccls = char_cls
-            for label, loc, rot in char_spots:
-                if spawn_if_missing(actor_subsys, ccls, label, loc, rot):
+            for label, loc, yaw_deg in char_spots:
+                rot_obj = unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw_deg)
+                if spawn_or_update(actor_subsys, ccls, label, loc, rot_obj):
                     placed += 1
 
         for llabel, lloc, lrgb, lint, lrad in (
-            ("HeroCar_KeyLight", (-650.0, -480.0, 420.0), (255, 206, 148), 32000.0, 2600.0),
-            ("HeroCar_RimNeon", (520.0, 420.0, 360.0), (255, 42, 130), 28000.0, 2400.0),
+            ("HeroCar_KeyLight", (-650.0, -480.0, 420.0), (255, 224, 180), 28.0, 2400.0),
+            ("HeroCar_RimNeon", (520.0, 420.0, 360.0), (180, 214, 255), 16.0, 2200.0),
         ):
-            la = spawn_if_missing(actor_subsys, unreal.PointLight, llabel, lloc, (0.0, 0.0, 0.0))
+            la = spawn_or_update(
+                actor_subsys,
+                unreal.PointLight,
+                llabel,
+                lloc,
+                unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0),
+            )
             if la:
                 comp = la.get_component_by_class(unreal.PointLightComponent)
                 if comp:
+                    try_set_prop(comp, ("intensity_units",), unreal.LightUnits.UNITLESS)
                     try_set_prop(comp, ("intensity",), lint)
                     try_set_prop(comp, ("attenuation_radius",), lrad)
                     try_set_prop(comp, ("light_color",), unreal.Color(lrgb[0], lrgb[1], lrgb[2], 255))

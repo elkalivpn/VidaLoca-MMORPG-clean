@@ -64,7 +64,9 @@ def make_pbr_material(name: str, color: tuple, metallic: float, roughness: float
 
 def spawn_box(actor_subsys, cube_mesh, mat, label: str, loc: tuple, scale: tuple, rot: tuple = (0.0, 0.0, 0.0)):
     actor = actor_subsys.spawn_actor_from_class(
-        unreal.StaticMeshActor, unreal.Vector(*loc), unreal.Rotator(*rot)
+        unreal.StaticMeshActor,
+        unreal.Vector(*loc),
+        unreal.Rotator(roll=rot[0], pitch=rot[1], yaw=rot[2]),
     )
     if not actor:
         return None
@@ -81,7 +83,9 @@ def spawn_box(actor_subsys, cube_mesh, mat, label: str, loc: tuple, scale: tuple
 
 def spawn_cylinder(actor_subsys, cyl_mesh, mat, label: str, loc: tuple, scale: tuple, rot: tuple = (0.0, 0.0, 0.0)):
     actor = actor_subsys.spawn_actor_from_class(
-        unreal.StaticMeshActor, unreal.Vector(*loc), unreal.Rotator(*rot)
+        unreal.StaticMeshActor,
+        unreal.Vector(*loc),
+        unreal.Rotator(roll=rot[0], pitch=rot[1], yaw=rot[2]),
     )
     if not actor:
         return None
@@ -99,7 +103,9 @@ def spawn_station(actor_subsys, station_cls, label: str, loc: tuple, rot: tuple,
     if not station_cls:
         return None
     station = actor_subsys.spawn_actor_from_class(
-        station_cls, unreal.Vector(*loc), unreal.Rotator(*rot)
+        station_cls,
+        unreal.Vector(*loc),
+        unreal.Rotator(roll=rot[0], pitch=rot[1], yaw=rot[2]),
     )
     if not station:
         return None
@@ -179,7 +185,7 @@ def build_casino_map():
     for i, (lx, ly) in enumerate(((-800, 0), (0, 0), (700, 0), (1320, 0))):
         spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], f"Chandelier_Frame_{i}", (lx, ly, 780), (2.4, 2.4, 0.18))
         spawn_cylinder(actor_subsys, cyl_mesh, mats["neon_gold"], f"Chandelier_Core_{i}", (lx, ly, 760), (1.6, 1.6, 0.12))
-        spawn_point_light(actor_subsys, f"Chandelier_Light_{i}", (lx, ly, 690), (255, 224, 168), 22.0, 2000.0)
+        spawn_point_light(actor_subsys, f"Chandelier_Light_{i}", (lx, ly, 690), (255, 226, 174), 95.0, 2400.0)
 
     # Bank of 6 Luxury 3D Slot Machines (West Wall)
     for i in range(6):
@@ -194,12 +200,12 @@ def build_casino_map():
             station_cls,
             f"Station_Slot_{i+1}",
             (sx, sy + 40, 0),
-            (0.0, -90.0, 0.0),
+            (0.0, 0.0, -90.0),
             "SLOT_MACHINE",
             f"Tragaperras Royale #{i+1}",
             min_bet=25.0,
         )
-        spawn_point_light(actor_subsys, f"Slot_Glow_{i+1}", (sx, sy + 95, 195), (255, 86, 118) if i % 2 == 0 else (255, 204, 88), 5.5, 480.0)
+        spawn_point_light(actor_subsys, f"Slot_Glow_{i+1}", (sx, sy + 95, 195), (255, 86, 118) if i % 2 == 0 else (255, 204, 88), 20.0, 600.0)
 
     # 3 Luxury Blackjack Tables (East Wing)
     for i, bx in enumerate((-620.0, 80.0, 760.0)):
@@ -211,7 +217,7 @@ def build_casino_map():
             spawn_cylinder(actor_subsys, cyl_mesh, mats["velvet"], f"BJ_Stool_{i+1}_{p}", (bx + p, by - 115, 38), (0.42, 0.42, 0.76))
         if croupier_cls:
             npc = actor_subsys.spawn_actor_from_class(
-                croupier_cls, unreal.Vector(bx, by + 110, 92), unreal.Rotator(0.0, -90.0, 0.0)
+                croupier_cls, unreal.Vector(bx, by + 110, 92), unreal.Rotator(roll=0.0, pitch=0.0, yaw=-90.0)
             )
             if npc:
                 npc.set_actor_label(f"Croupier_BJ_{i+1}")
@@ -220,12 +226,12 @@ def build_casino_map():
             station_cls,
             f"Station_Blackjack_{i+1}",
             (bx, by, 0),
-            (0.0, 90.0, 0.0),
+            (0.0, 0.0, 90.0),
             "BLACKJACK_TABLE",
             f"Mesa Blackjack VIP #{i+1}",
             min_bet=50.0,
         )
-        spawn_point_light(actor_subsys, f"BJ_Spot_{i+1}", (bx, by, 260), (255, 232, 182), 11.0, 850.0)
+        spawn_point_light(actor_subsys, f"BJ_Spot_{i+1}", (bx, by, 260), (255, 234, 192), 42.0, 1050.0)
 
     # Grand Central Roulette Table
     spawn_cylinder(actor_subsys, cyl_mesh, mats["mahogany"], "Roulette_Base", (0, 0, 44), (2.4, 2.4, 0.88))
@@ -290,11 +296,11 @@ def build_casino_map():
             try_set(settings, ("override_auto_exposure_method",), True)
             try_set(settings, ("auto_exposure_method",), unreal.AutoExposureMethod.AEM_HISTOGRAM)
             try_set(settings, ("override_auto_exposure_min_brightness",), True)
-            try_set(settings, ("auto_exposure_min_brightness",), 0.9)
+            try_set(settings, ("auto_exposure_min_brightness",), 0.35)
             try_set(settings, ("override_auto_exposure_max_brightness",), True)
             try_set(settings, ("auto_exposure_max_brightness",), 1.8)
             try_set(settings, ("override_auto_exposure_bias",), True)
-            try_set(settings, ("auto_exposure_bias",), -0.6)
+            try_set(settings, ("auto_exposure_bias",), 0.5)
             try_set(settings, ("override_bloom_intensity",), True)
             try_set(settings, ("bloom_intensity",), 0.16)
             try_set(ppv, ("settings",), settings)

@@ -14,6 +14,13 @@ CITY_MAPS = [
     "/Game/Maps/L_Barcelona_GoticoRamblas",
     "/Game/Maps/L_Ibiza_MarinaBotafoch",
 ]
+CITY_SUN_TUNING = {
+    "/Game/Maps/L_MadridCentro_GranVia":    {"pitch": -26.0, "yaw": 215.0, "intensity": 3.2, "color": (195, 212, 245)},
+    "/Game/Maps/L_Marbella_PuertoBanus":    {"pitch": -18.0, "yaw": 245.0, "intensity": 4.2, "color": (255, 206, 148)},
+    "/Game/Maps/L_Barcelona_GoticoRamblas": {"pitch": -28.0, "yaw": 185.0, "intensity": 3.0, "color": (188, 208, 242)},
+    "/Game/Maps/L_Ibiza_MarinaBotafoch":    {"pitch": -24.0, "yaw": 210.0, "intensity": 3.2, "color": (210, 205, 248)},
+}
+WARM_GOLD_OVERRIDE_LIGHTS = ("Botafoch_Magenta", "Neon_Casino_Crimson", "Gotico_Crimson_Sign")
 CASINO_MAP = "/Game/Maps/L_Casino_Madrid_Luxury"
 
 
@@ -34,13 +41,13 @@ def clamp_ppv(ppv):
     try_set(settings, ("override_auto_exposure_method",), True)
     try_set(settings, ("auto_exposure_method",), unreal.AutoExposureMethod.AEM_HISTOGRAM)
     try_set(settings, ("override_auto_exposure_min_brightness",), True)
-    try_set(settings, ("auto_exposure_min_brightness",), 0.75)
+    try_set(settings, ("auto_exposure_min_brightness",), 0.35)
     try_set(settings, ("override_auto_exposure_max_brightness",), True)
-    try_set(settings, ("auto_exposure_max_brightness",), 1.65)
+    try_set(settings, ("auto_exposure_max_brightness",), 1.8)
     try_set(settings, ("override_auto_exposure_bias",), True)
-    try_set(settings, ("auto_exposure_bias",), -0.35)
+    try_set(settings, ("auto_exposure_bias",), 0.25)
     try_set(settings, ("override_bloom_intensity",), True)
-    try_set(settings, ("bloom_intensity",), 0.18)
+    try_set(settings, ("bloom_intensity",), 0.14)
     try_set(ppv, ("settings",), settings)
     try_set(ppv, ("unbound", "bUnbound"), True)
 
@@ -54,27 +61,66 @@ def tune_city_maps():
         if not unreal.EditorAssetLibrary.does_asset_exist(mp):
             continue
         level_subsys.load_level(mp)
+        sun_cfg = CITY_SUN_TUNING.get(mp)
         has_ppv = False
         for a in actor_subsys.get_all_level_actors():
             lbl = a.get_actor_label()
-            # Tame blinding purple/neon accent lights
-            if lbl in ("HeroCar_KeyLight", "HeroCar_RimNeon"):
-                comp = a.get_component_by_class(unreal.PointLightComponent)
-                if comp:
-                    try_set(comp, ("intensity_units",), unreal.LightUnits.UNITLESS)
-                    if lbl == "HeroCar_KeyLight":
-                        try_set(comp, ("intensity",), 14.0)
-                        try_set(comp, ("light_color",), unreal.Color(255, 214, 165, 255))
-                    else:
-                        try_set(comp, ("intensity",), 8.0)
-                        try_set(comp, ("light_color",), unreal.Color(120, 195, 255, 255))
-                    try_set(comp, ("attenuation_radius",), 1800.0)
 
-            # Reduce purple haze fog
+            if sun_cfg and isinstance(a, unreal.DirectionalLight):
+                try:
+                    a.set_actor_rotation(
+                        unreal.Rotator(roll=0.0, pitch=sun_cfg["pitch"], yaw=sun_cfg["yaw"]),
+                        False,
+                    )
+                except Exception:
+                    pass
+                dcomp = a.get_component_by_class(unreal.DirectionalLightComponent)
+                if dcomp:
+                    r, g, b = sun_cfg["color"]
+                    try_set(dcomp, ("intensity",), float(sun_cfg["intensity"]))
+                    try_set(dcomp, ("light_color",), unreal.Color(r, g, b, 255))
+
+            if isinstance(a, unreal.SkyLight):
+                scomp = a.get_component_by_class(unreal.SkyLightComponent)
+                if scomp:
+                    try_set(scomp, ("real_time_capture",), True)
+                    try_set(scomp, ("intensity",), 1.0)
+
+            # Normalize ALL city point lights to UNITLESS and remove magenta/crimson glare
+            comp = a.get_component_by_class(unreal.PointLightComponent)
+            if comp:
+                try_set(comp, ("intensity_units",), unreal.LightUnits.UNITLESS)
+                if lbl == "HeroCar_KeyLight":
+                    try_set(comp, ("intensity",), 28.0)
+                    try_set(comp, ("light_color",), unreal.Color(255, 224, 180, 255))
+                    try_set(comp, ("attenuation_radius",), 2400.0)
+                elif lbl == "HeroCar_RimNeon":
+                    try_set(comp, ("intensity",), 16.0)
+                    try_set(comp, ("light_color",), unreal.Color(180, 214, 255, 255))
+                    try_set(comp, ("attenuation_radius",), 2200.0)
+                elif lbl in WARM_GOLD_OVERRIDE_LIGHTS:
+                    try_set(comp, ("intensity",), 14.0)
+                    try_set(comp, ("light_color",), unreal.Color(255, 198, 128, 255))
+                    try_set(comp, ("attenuation_radius",), 1800.0)
+                else:
+                    try:
+                        cur_int = float(comp.get_editor_property("intensity"))
+                        if cur_int > 25.0:
+                            try_set(comp, ("intensity",), 20.0)
+                    except Exception:
+                        pass
+                    try:
+                        lc = comp.get_editor_property("light_color")
+                        if lc and lc.r > 180 and lc.b > 90 and lc.g < 110:
+                            try_set(comp, ("light_color",), unreal.Color(255, 204, 140, 255))
+                    except Exception:
+                        pass
+
+            # Remove purple haze fog
             fog = a.get_component_by_class(unreal.ExponentialHeightFogComponent)
             if fog:
-                try_set(fog, ("fog_density",), 0.0008)
-                try_set(fog, ("fog_inscattering_luminance",), unreal.LinearColor(0.08, 0.12, 0.22, 1.0))
+                try_set(fog, ("fog_density",), 0.0004)
+                try_set(fog, ("fog_inscattering_luminance",), unreal.LinearColor(0.06, 0.09, 0.14, 1.0))
 
             # Crisp Cesium 3D Tiles streaming
             if "Spain_Photorealistic_3DTiles" in lbl or "Cesium" in a.get_class().get_name():
@@ -91,7 +137,9 @@ def tune_city_maps():
 
         if not has_ppv:
             ppv = actor_subsys.spawn_actor_from_class(
-                unreal.PostProcessVolume, unreal.Vector(0, 0, 200), unreal.Rotator(0, 0, 0)
+                unreal.PostProcessVolume,
+                unreal.Vector(0, 0, 200),
+                unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0),
             )
             if ppv:
                 ppv.set_actor_label("VidaLoca_Balanced_PPV")
@@ -110,20 +158,33 @@ def tune_casino_map():
 
     for a in actor_subsys.get_all_level_actors():
         lbl = a.get_actor_label()
+
+        # Fix previously swapped (pitch, yaw, roll) rotations in-place
+        if lbl.startswith("Croupier_BJ_") or lbl.startswith("Station_Slot_"):
+            try:
+                a.set_actor_rotation(unreal.Rotator(roll=0.0, pitch=0.0, yaw=-90.0), False)
+            except Exception:
+                pass
+        elif lbl.startswith("Station_Blackjack_"):
+            try:
+                a.set_actor_rotation(unreal.Rotator(roll=0.0, pitch=0.0, yaw=90.0), False)
+            except Exception:
+                pass
+
         comp = a.get_component_by_class(unreal.PointLightComponent)
         if comp:
             try_set(comp, ("intensity_units",), unreal.LightUnits.UNITLESS)
             if lbl.startswith("Chandelier_Light_"):
-                try_set(comp, ("intensity",), 22.0)
-                try_set(comp, ("attenuation_radius",), 2000.0)
-                try_set(comp, ("light_color",), unreal.Color(255, 224, 168, 255))
+                try_set(comp, ("intensity",), 95.0)
+                try_set(comp, ("attenuation_radius",), 2400.0)
+                try_set(comp, ("light_color",), unreal.Color(255, 226, 174, 255))
             elif lbl.startswith("BJ_Spot_"):
-                try_set(comp, ("intensity",), 11.0)
-                try_set(comp, ("attenuation_radius",), 850.0)
-                try_set(comp, ("light_color",), unreal.Color(255, 232, 188, 255))
+                try_set(comp, ("intensity",), 42.0)
+                try_set(comp, ("attenuation_radius",), 1050.0)
+                try_set(comp, ("light_color",), unreal.Color(255, 234, 192, 255))
             elif lbl.startswith("Slot_Glow_"):
-                try_set(comp, ("intensity",), 5.5)
-                try_set(comp, ("attenuation_radius",), 480.0)
+                try_set(comp, ("intensity",), 20.0)
+                try_set(comp, ("attenuation_radius",), 600.0)
 
         if isinstance(a, unreal.PostProcessVolume):
             settings = a.get_editor_property("settings")
@@ -131,18 +192,18 @@ def tune_casino_map():
                 try_set(settings, ("override_auto_exposure_method",), True)
                 try_set(settings, ("auto_exposure_method",), unreal.AutoExposureMethod.AEM_HISTOGRAM)
                 try_set(settings, ("override_auto_exposure_min_brightness",), True)
-                try_set(settings, ("auto_exposure_min_brightness",), 0.9)
+                try_set(settings, ("auto_exposure_min_brightness",), 0.35)
                 try_set(settings, ("override_auto_exposure_max_brightness",), True)
                 try_set(settings, ("auto_exposure_max_brightness",), 1.8)
                 try_set(settings, ("override_auto_exposure_bias",), True)
-                try_set(settings, ("auto_exposure_bias",), -0.6)
+                try_set(settings, ("auto_exposure_bias",), 0.5)
                 try_set(settings, ("override_bloom_intensity",), True)
                 try_set(settings, ("bloom_intensity",), 0.16)
                 try_set(a, ("settings",), settings)
             try_set(a, ("unbound", "bUnbound"), True)
 
     level_subsys.save_current_level()
-    unreal.log(f"[VidaLoca Polish] Balanced UNITLESS luxury lighting & exposure on {CASINO_MAP}")
+    unreal.log(f"[VidaLoca Polish] Balanced UNITLESS 95 luxury lighting & +0.5 bias on {CASINO_MAP}")
 
 
 def tune_wet_asphalt():
@@ -155,17 +216,26 @@ def tune_wet_asphalt():
         return
     mel = unreal.MaterialEditingLibrary
     for param, val in (
-        ("WetPuddleRoughness", 0.28),
-        ("DryAsphaltRoughness", 0.58),
-        ("RainClearCoat", 0.22),
-        ("SpecularReflectivity", 0.45),
+        ("RainRippleStrength", 0.0),
+        ("RainRippleSpeed", 0.0),
+        ("WetPuddleRoughness", 0.32),
+        ("DryAsphaltRoughness", 0.62),
+        ("RainClearCoat", 0.15),
+        ("RainClearCoatRoughness", 0.22),
+        ("SpecularReflectivity", 0.42),
     ):
         try:
             mel.set_material_instance_scalar_parameter_value(mi, param, float(val))
         except Exception:
             pass
+    try:
+        mel.set_material_instance_vector_parameter_value(
+            mi, "AsphaltAlbedo", unreal.LinearColor(0.032, 0.034, 0.038, 1.0)
+        )
+    except Exception:
+        pass
     unreal.EditorAssetLibrary.save_asset(mi_path)
-    unreal.log("[VidaLoca Polish] Updated MI_WetAsphalt_GranVia roughness=0.28 / clearcoat=0.22")
+    unreal.log("[VidaLoca Polish] Updated MI_WetAsphalt_GranVia (flat normal, ripples=0, roughness=0.32, clearcoat=0.15)")
 
 
 def main():
