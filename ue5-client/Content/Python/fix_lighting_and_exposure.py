@@ -147,8 +147,11 @@ def tune_city_maps():
                 try_set(a, ("preload_ancestors", "PreloadAncestors"), True)
                 try_set(a, ("preload_siblings", "PreloadSiblings"), True)
                 try_set(a, ("forbid_holes", "ForbidHoles"), False)
+                try_set(a, ("show_credits_on_screen", "ShowCreditsOnScreen"), False)
                 if ion_token:
                     try_set(a, ("ion_access_token", "IonAccessToken"), ion_token)
+            elif "CesiumCreditSystem" in cls_name:
+                try_set(a, ("show_credits_on_screen", "ShowCreditsOnScreen"), False)
 
             if isinstance(a, unreal.PostProcessVolume):
                 clamp_ppv(a)

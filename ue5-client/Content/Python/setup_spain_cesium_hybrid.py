@@ -105,6 +105,7 @@ def configure_district(cfg: dict, georef_class, tileset_class, ion_token: str) -
         try_set_prop(tileset, ("preload_ancestors", "PreloadAncestors"), True)
         try_set_prop(tileset, ("preload_siblings", "PreloadSiblings"), True)
         try_set_prop(tileset, ("forbid_holes", "ForbidHoles"), False)
+        try_set_prop(tileset, ("show_credits_on_screen", "ShowCreditsOnScreen"), False)
         if ion_token:
             try_set_prop(tileset, ("ion_access_token", "IonAccessToken"), ion_token)
         else:
