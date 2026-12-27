@@ -19,28 +19,28 @@ SPAIN_DISTRICTS_GPS = [
         "city": "Madrid (Gran Via / Callao)",
         "latitude": 40.4200,
         "longitude": -3.7056,
-        "height": 655.0,
+        "height": 702.0,
     },
     {
         "map_path": "/Game/Maps/L_Marbella_PuertoBanus",
         "city": "Marbella (Puerto Banus)",
         "latitude": 36.4879,
         "longitude": -4.9522,
-        "height": 12.0,
+        "height": 49.5,
     },
     {
         "map_path": "/Game/Maps/L_Barcelona_GoticoRamblas",
         "city": "Barcelona (Las Ramblas / Gotico)",
         "latitude": 41.3809,
         "longitude": 2.1734,
-        "height": 18.0,
+        "height": 61.5,
     },
     {
         "map_path": "/Game/Maps/L_Ibiza_MarinaBotafoch",
         "city": "Ibiza (Marina Botafoch)",
         "latitude": 38.9144,
         "longitude": 1.4481,
-        "height": 10.0,
+        "height": 52.5,
     },
 ]
 
@@ -101,6 +101,10 @@ def configure_district(cfg: dict, georef_class, tileset_class, ion_token: str) -
             ("ion_asset_id", "IonAssetID"),
             GOOGLE_PHOTOREALISTIC_3D_TILES_ASSET_ID,
         )
+        try_set_prop(tileset, ("maximum_screen_space_error", "MaximumScreenSpaceError"), 8.0)
+        try_set_prop(tileset, ("preload_ancestors", "PreloadAncestors"), True)
+        try_set_prop(tileset, ("preload_siblings", "PreloadSiblings"), True)
+        try_set_prop(tileset, ("forbid_holes", "ForbidHoles"), False)
         if ion_token:
             try_set_prop(tileset, ("ion_access_token", "IonAccessToken"), ion_token)
         else:

@@ -38,6 +38,12 @@ interface ClientManifest {
   flagshipDistricts?: FlagshipDistrict[];
 }
 
+const WIN64_DOWNLOAD_URL =
+  'https://d2fj75tq5nb4s1.cloudfront.net/builds/VidaLoca-UE58-Win64.zip';
+const DISCORD_INVITE_URL =
+  process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ||
+  'https://discord.com/channels/1586602569638088807';
+
 const CITY_PREVIEW_IMAGES: Record<string, string> = {
   madrid_centro: '/images/madrid-hero.jpg',
   puerto_banus: '/images/marbella-banus.jpg',
@@ -171,6 +177,14 @@ export default function DownloadPortalPage() {
             <Link href="/login" className="transition hover:text-white">
               Cuenta
             </Link>
+            <a
+              href={DISCORD_INVITE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#8ea1e1] transition hover:text-white"
+            >
+              Discord Oficial
+            </a>
           </nav>
 
           <div className="flex items-center gap-3">
@@ -233,18 +247,26 @@ export default function DownloadPortalPage() {
               </p>
 
               <div className="flex flex-wrap gap-3 pt-2">
-                <Link
-                  href="/login?mode=register"
+                <a
+                  href={WIN64_DOWNLOAD_URL}
                   className="bg-amber-500 px-6 py-3.5 text-xs font-black uppercase tracking-[0.2em] text-zinc-950 transition hover:bg-amber-400"
                 >
-                  Crear Cuenta / Acceso Beta Win64
-                </Link>
+                  Descargar Win64 Beta (UE 5.8 · ZIP)
+                </a>
                 <a
-                  href="#plataformas"
+                  href={DISCORD_INVITE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="border border-[#5865F2]/70 bg-[#5865F2] px-6 py-3.5 text-xs font-black uppercase tracking-[0.2em] text-white transition hover:bg-[#4752c4]"
+                >
+                  Unirse al Discord Oficial
+                </a>
+                <Link
+                  href="/login?mode=register"
                   className="border border-zinc-700 bg-zinc-950/90 px-6 py-3.5 text-xs font-bold uppercase tracking-[0.2em] text-zinc-200 transition hover:border-amber-400 hover:text-white"
                 >
-                  Ver Requisitos PC
-                </a>
+                  Crear Cuenta
+                </Link>
               </div>
             </div>
 
@@ -297,6 +319,12 @@ export default function DownloadPortalPage() {
                 <li>DirectX 12 SM6 con Lumen, Nanite y Chaos Vehicles</li>
                 <li>Teclado/ratón y soporte nativo DualSense y Xbox</li>
               </ul>
+              <a
+                href={WIN64_DOWNLOAD_URL}
+                className="mt-5 inline-block bg-sky-400 px-4 py-2.5 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-950 transition hover:bg-sky-300"
+              >
+                Descargar ZIP (~4.5 GB)
+              </a>
             </div>
 
             <div className="border border-zinc-800 bg-[#0d0d12] p-6 opacity-85">
@@ -390,6 +418,14 @@ export default function DownloadPortalPage() {
             Nexus AI Holding · VidaLoca MMORPG (+18) · {packageName}
           </span>
           <div className="flex flex-wrap gap-6">
+            <a
+              href={DISCORD_INVITE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#8ea1e1] transition hover:text-white"
+            >
+              Discord Oficial
+            </a>
             <Link
               href="/privacy"
               className="transition hover:text-zinc-200"

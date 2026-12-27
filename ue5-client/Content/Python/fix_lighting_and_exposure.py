@@ -15,10 +15,16 @@ CITY_MAPS = [
     "/Game/Maps/L_Ibiza_MarinaBotafoch",
 ]
 CITY_SUN_TUNING = {
-    "/Game/Maps/L_MadridCentro_GranVia":    {"pitch": -26.0, "yaw": 215.0, "intensity": 3.2, "color": (195, 212, 245)},
-    "/Game/Maps/L_Marbella_PuertoBanus":    {"pitch": -18.0, "yaw": 245.0, "intensity": 4.2, "color": (255, 206, 148)},
-    "/Game/Maps/L_Barcelona_GoticoRamblas": {"pitch": -28.0, "yaw": 185.0, "intensity": 3.0, "color": (188, 208, 242)},
-    "/Game/Maps/L_Ibiza_MarinaBotafoch":    {"pitch": -24.0, "yaw": 210.0, "intensity": 3.2, "color": (210, 205, 248)},
+    "/Game/Maps/L_MadridCentro_GranVia":    {"pitch": -22.0, "yaw": 205.0, "intensity": 3.4, "color": (185, 208, 248)},
+    "/Game/Maps/L_Marbella_PuertoBanus":    {"pitch": -12.0, "yaw": 255.0, "intensity": 5.5, "color": (255, 184, 110)},
+    "/Game/Maps/L_Barcelona_GoticoRamblas": {"pitch": -18.0, "yaw": 175.0, "intensity": 3.6, "color": (180, 204, 246)},
+    "/Game/Maps/L_Ibiza_MarinaBotafoch":    {"pitch": -15.0, "yaw": 225.0, "intensity": 4.2, "color": (248, 198, 162)},
+}
+CITY_CESIUM_WGS84 = {
+    "/Game/Maps/L_MadridCentro_GranVia":    (40.4200, -3.7056, 702.0),
+    "/Game/Maps/L_Marbella_PuertoBanus":    (36.4879, -4.9522, 49.5),
+    "/Game/Maps/L_Barcelona_GoticoRamblas": (41.3809,  2.1734, 61.5),
+    "/Game/Maps/L_Ibiza_MarinaBotafoch":    (38.9144,  1.4481, 52.5),
 }
 WARM_GOLD_OVERRIDE_LIGHTS = ("Botafoch_Magenta", "Neon_Casino_Crimson", "Gotico_Crimson_Sign")
 CASINO_MAP = "/Game/Maps/L_Casino_Madrid_Luxury"
@@ -122,12 +128,25 @@ def tune_city_maps():
                 try_set(fog, ("fog_density",), 0.0004)
                 try_set(fog, ("fog_inscattering_luminance",), unreal.LinearColor(0.06, 0.09, 0.14, 1.0))
 
-            # Crisp Cesium 3D Tiles streaming
-            if "Spain_Photorealistic_3DTiles" in lbl or "Cesium" in a.get_class().get_name():
-                try_set(a, ("maximum_screen_space_error", "MaximumScreenSpaceError"), 4.0)
+            # Crisp Cesium 3D Tiles streaming + WGS84 ellipsoidal street height
+            cls_name = a.get_class().get_name()
+            if lbl == "Spain_CesiumGeoreference" or "CesiumGeoreference" in cls_name:
+                wgs = CITY_CESIUM_WGS84.get(mp)
+                if wgs:
+                    lat, lon, h = wgs
+                    lat_ok = try_set(a, ("origin_latitude", "OriginLatitude"), lat)
+                    lon_ok = try_set(a, ("origin_longitude", "OriginLongitude"), lon)
+                    h_ok = try_set(a, ("origin_height", "OriginHeight"), h)
+                    if not (lat_ok and lon_ok and h_ok):
+                        try:
+                            a.call_method("SetOriginLongitudeLatitudeHeight", (unreal.Vector(lon, lat, h),))
+                        except Exception:
+                            pass
+            elif "Spain_Photorealistic_3DTiles" in lbl or "Cesium3DTileset" in cls_name:
+                try_set(a, ("maximum_screen_space_error", "MaximumScreenSpaceError"), 8.0)
                 try_set(a, ("preload_ancestors", "PreloadAncestors"), True)
                 try_set(a, ("preload_siblings", "PreloadSiblings"), True)
-                try_set(a, ("forbid_holes", "ForbidHoles"), True)
+                try_set(a, ("forbid_holes", "ForbidHoles"), False)
                 if ion_token:
                     try_set(a, ("ion_access_token", "IonAccessToken"), ion_token)
 
@@ -159,8 +178,19 @@ def tune_casino_map():
     for a in actor_subsys.get_all_level_actors():
         lbl = a.get_actor_label()
 
-        # Fix previously swapped (pitch, yaw, roll) rotations in-place
-        if lbl.startswith("Croupier_BJ_") or lbl.startswith("Station_Slot_"):
+        # Ground Croupiers at Z=0.0 and fix previously swapped rotations in-place
+        if lbl.startswith("Croupier_BJ_"):
+            try:
+                cur = a.get_actor_location()
+                a.set_actor_location_and_rotation(
+                    unreal.Vector(cur.x, cur.y, 0.0),
+                    unreal.Rotator(roll=0.0, pitch=0.0, yaw=-90.0),
+                    False,
+                    True,
+                )
+            except Exception:
+                pass
+        elif lbl.startswith("Station_Slot_"):
             try:
                 a.set_actor_rotation(unreal.Rotator(roll=0.0, pitch=0.0, yaw=-90.0), False)
             except Exception:
@@ -192,7 +222,7 @@ def tune_casino_map():
                 try_set(settings, ("override_auto_exposure_method",), True)
                 try_set(settings, ("auto_exposure_method",), unreal.AutoExposureMethod.AEM_HISTOGRAM)
                 try_set(settings, ("override_auto_exposure_min_brightness",), True)
-                try_set(settings, ("auto_exposure_min_brightness",), 0.35)
+                try_set(settings, ("auto_exposure_min_brightness",), 0.25)
                 try_set(settings, ("override_auto_exposure_max_brightness",), True)
                 try_set(settings, ("auto_exposure_max_brightness",), 1.8)
                 try_set(settings, ("override_auto_exposure_bias",), True)

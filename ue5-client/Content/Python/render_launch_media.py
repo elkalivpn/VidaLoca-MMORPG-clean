@@ -164,7 +164,7 @@ def render_shot(name: str, map_path: str, seq_path: str, frames: int, rhi: str):
         "-MovieFrameRate=30",
         f"-MovieFolder={out_dir}",
         f"-MovieName={name}_{{frame_number}}",
-        "-MovieWarmUpFrames=150",
+        "-MovieWarmUpFrames=450",
         "-NoLoadingScreen",
         "-RenderOffScreen",
         f"-{rhi}",
@@ -174,12 +174,19 @@ def render_shot(name: str, map_path: str, seq_path: str, frames: int, rhi: str):
         "-stdout",
         "-FullStdOutLogOutput",
     ]
-    print(f"[MEDIA] Rendering {name} ({rhi}, {frames}f target)...")
+    print(f"[MEDIA] Rendering {name} ({rhi}, {frames}f target, 450f Cesium warmup)...")
     try:
-        res = subprocess.run(cmd, timeout=360, capture_output=True, text=True)
+        res = subprocess.run(cmd, timeout=420, capture_output=True, text=True)
         print(f"[MEDIA] {name} ({rhi}) exit={res.returncode}")
+        if res.stdout:
+            diag = [
+                ln for ln in res.stdout.splitlines()
+                if any(k in ln for k in ("LogCesium", "Cesium", "Fatal", "Error:"))
+            ]
+            for ln in diag[:15]:
+                print(f"[MEDIA][{name}] {ln}")
     except subprocess.TimeoutExpired:
-        print(f"[MEDIA] {name} ({rhi}) timed out after 360s")
+        print(f"[MEDIA] {name} ({rhi}) timed out after 420s")
     pngs = sorted(os.path.join(out_dir, f) for f in os.listdir(out_dir) if f.lower().endswith(".png"))
     if not pngs:
         return [], 0.0, 0.0

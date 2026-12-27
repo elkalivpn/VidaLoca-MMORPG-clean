@@ -183,18 +183,25 @@ def build_casino_map():
             spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], f"ColRingTop_{cx}_{cy}", (cx, cy, 855), (1.1, 1.1, 0.5))
 
     for i, (lx, ly) in enumerate(((-800, 0), (0, 0), (700, 0), (1320, 0))):
-        spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], f"Chandelier_Frame_{i}", (lx, ly, 780), (2.4, 2.4, 0.18))
-        spawn_cylinder(actor_subsys, cyl_mesh, mats["neon_gold"], f"Chandelier_Core_{i}", (lx, ly, 760), (1.6, 1.6, 0.12))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], f"Chandelier_Rod_{i}", (lx, ly, 840), (0.08, 0.08, 1.4))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], f"Chandelier_Frame_{i}", (lx, ly, 770), (2.5, 2.5, 0.12))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["neon_gold"], f"Chandelier_Core_{i}", (lx, ly, 755), (1.5, 1.5, 0.10))
         spawn_point_light(actor_subsys, f"Chandelier_Light_{i}", (lx, ly, 690), (255, 226, 174), 95.0, 2400.0)
+
+    def spawn_stool(label_prefix: str, x: float, y: float, z_floor: float = 0.0):
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], f"{label_prefix}_Base", (x, y, z_floor + 2), (0.38, 0.38, 0.04))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], f"{label_prefix}_Stem", (x, y, z_floor + 33), (0.12, 0.12, 0.62))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["velvet"], f"{label_prefix}_Seat", (x, y, z_floor + 68), (0.44, 0.44, 0.12))
 
     # Bank of 6 Luxury 3D Slot Machines (West Wall)
     for i in range(6):
         sx = -950.0 + i * 280.0
         sy = -1120.0
-        spawn_box(actor_subsys, cube_mesh, mats["mahogany"], f"Slot_Cabinet_{i+1}", (sx, sy, 95), (0.85, 0.72, 1.9))
-        spawn_box(actor_subsys, cube_mesh, mats["gold"], f"Slot_Trim_{i+1}", (sx, sy + 38, 128), (0.78, 0.08, 0.92))
-        spawn_box(actor_subsys, cube_mesh, mats["neon_red" if i % 2 == 0 else "neon_gold"], f"Slot_Screen_{i+1}", (sx, sy + 42, 128), (0.64, 0.04, 0.58))
-        spawn_cylinder(actor_subsys, cyl_mesh, mats["velvet"], f"Slot_Stool_{i+1}", (sx, sy + 125, 38), (0.42, 0.42, 0.76))
+        spawn_box(actor_subsys, cube_mesh, mats["mahogany"], f"Slot_Plinth_{i+1}", (sx, sy, 40), (0.76, 0.64, 0.80))
+        spawn_box(actor_subsys, cube_mesh, mats["mahogany"], f"Slot_Cabinet_{i+1}", (sx, sy, 125), (0.86, 0.72, 0.92))
+        spawn_box(actor_subsys, cube_mesh, mats["gold"], f"Slot_Trim_{i+1}", (sx, sy + 37, 128), (0.78, 0.06, 0.84))
+        spawn_box(actor_subsys, cube_mesh, mats["neon_red" if i % 2 == 0 else "neon_gold"], f"Slot_Screen_{i+1}", (sx, sy + 41, 130), (0.64, 0.03, 0.56))
+        spawn_stool(f"Slot_Stool_{i+1}", sx, sy + 125, 0.0)
         spawn_station(
             actor_subsys,
             station_cls,
@@ -207,17 +214,23 @@ def build_casino_map():
         )
         spawn_point_light(actor_subsys, f"Slot_Glow_{i+1}", (sx, sy + 95, 195), (255, 86, 118) if i % 2 == 0 else (255, 204, 88), 20.0, 600.0)
 
-    # 3 Luxury Blackjack Tables (East Wing)
+    # 3 Sculpted Luxury Blackjack Tables (East Wing) — slender twin pedestals + non-overlapping felt/rail + grounded croupiers
     for i, bx in enumerate((-620.0, 80.0, 760.0)):
         by = 980.0
-        spawn_box(actor_subsys, cube_mesh, mats["mahogany"], f"BJ_Base_{i+1}", (bx, by, 44), (2.2, 1.35, 0.88))
-        spawn_box(actor_subsys, cube_mesh, mats["felt"], f"BJ_Felt_{i+1}", (bx, by, 90), (2.05, 1.2, 0.06))
-        spawn_box(actor_subsys, cube_mesh, mats["gold"], f"BJ_Rail_{i+1}", (bx, by, 92), (2.28, 1.42, 0.04))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], f"BJ_CapL_{i+1}", (bx - 68, by, 3), (0.44, 0.44, 0.06))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], f"BJ_CapR_{i+1}", (bx + 68, by, 3), (0.44, 0.44, 0.06))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["mahogany"], f"BJ_LegL_{i+1}", (bx - 68, by, 39), (0.28, 0.28, 0.72))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["mahogany"], f"BJ_LegR_{i+1}", (bx + 68, by, 39), (0.28, 0.28, 0.72))
+        spawn_box(actor_subsys, cube_mesh, mats["mahogany"], f"BJ_Apron_{i+1}", (bx, by, 76), (2.24, 1.38, 0.08))
+        spawn_box(actor_subsys, cube_mesh, mats["gold"], f"BJ_Rail_{i+1}", (bx, by, 80.5), (2.30, 1.44, 0.03))
+        spawn_box(actor_subsys, cube_mesh, mats["felt"], f"BJ_Felt_{i+1}", (bx, by, 83.5), (2.04, 1.18, 0.03))
+        spawn_box(actor_subsys, cube_mesh, mats["mahogany"], f"BJ_Shoe_{i+1}", (bx + 68, by + 30, 88), (0.14, 0.26, 0.08))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], f"BJ_Chips_{i+1}", (bx - 52, by + 28, 88), (0.12, 0.12, 0.08))
         for p in (-70, 0, 70):
-            spawn_cylinder(actor_subsys, cyl_mesh, mats["velvet"], f"BJ_Stool_{i+1}_{p}", (bx + p, by - 115, 38), (0.42, 0.42, 0.76))
+            spawn_stool(f"BJ_Stool_{i+1}_{p}", bx + p, by - 115, 0.0)
         if croupier_cls:
             npc = actor_subsys.spawn_actor_from_class(
-                croupier_cls, unreal.Vector(bx, by + 110, 92), unreal.Rotator(roll=0.0, pitch=0.0, yaw=-90.0)
+                croupier_cls, unreal.Vector(bx, by + 115, 0.0), unreal.Rotator(roll=0.0, pitch=0.0, yaw=-90.0)
             )
             if npc:
                 npc.set_actor_label(f"Croupier_BJ_{i+1}")
@@ -233,10 +246,20 @@ def build_casino_map():
         )
         spawn_point_light(actor_subsys, f"BJ_Spot_{i+1}", (bx, by, 260), (255, 234, 192), 42.0, 1050.0)
 
-    # Grand Central Roulette Table
-    spawn_cylinder(actor_subsys, cyl_mesh, mats["mahogany"], "Roulette_Base", (0, 0, 44), (2.4, 2.4, 0.88))
-    spawn_cylinder(actor_subsys, cyl_mesh, mats["felt"], "Roulette_Felt", (0, 0, 90), (2.2, 2.2, 0.06))
-    spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], "Roulette_WheelRim", (0, 0, 96), (0.95, 0.95, 0.14))
+    # Grand Central Sculpted Roulette Table — pedestal column, brass footrest, clean rim, multi-tier wheel & 6 stools
+    spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], "Roulette_Plinth", (0, 0, 4), (1.18, 1.18, 0.08))
+    spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], "Roulette_Footrest", (0, 0, 18), (1.42, 1.42, 0.04))
+    spawn_cylinder(actor_subsys, cyl_mesh, mats["mahogany"], "Roulette_Pedestal", (0, 0, 38), (0.82, 0.82, 0.76))
+    spawn_cylinder(actor_subsys, cyl_mesh, mats["mahogany"], "Roulette_Apron", (0, 0, 77), (2.52, 2.52, 0.08))
+    spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], "Roulette_RimTrim", (0, 0, 81.5), (2.58, 2.58, 0.03))
+    spawn_cylinder(actor_subsys, cyl_mesh, mats["felt"], "Roulette_Felt", (0, 0, 84), (2.28, 2.28, 0.03))
+    spawn_cylinder(actor_subsys, cyl_mesh, mats["mahogany"], "Roulette_WheelBowl", (0, 0, 88), (0.98, 0.98, 0.10))
+    spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], "Roulette_WheelCone", (0, 0, 94), (0.68, 0.68, 0.08))
+    spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], "Roulette_Spinner", (0, 0, 101), (0.14, 0.14, 0.14))
+    for k, (rx, ry) in enumerate((
+        (-168, 0), (168, 0), (-84, -146), (84, -146), (-84, 146), (84, 146)
+    )):
+        spawn_stool(f"Roulette_Stool_{k+1}", rx, ry, 0.0)
     spawn_station(
         actor_subsys,
         station_cls,
@@ -248,12 +271,21 @@ def build_casino_map():
         min_bet=25.0,
     )
 
-    # 2 High-Stakes VIP Poker PvP Tables (Elevated North Terrace)
+    # VIP Terrace brushed-gold front step trim
+    spawn_box(actor_subsys, cube_mesh, mats["gold"], "Casino_VIP_Terrace_StepTrim", (850, 0, 30), (0.08, 24.0, 0.60))
+
+    # 2 High-Stakes Sculpted VIP Poker PvP Tables (Elevated North Terrace, floor Z=60)
     for i, py in enumerate((-520.0, 520.0)):
         px = 1320.0
-        spawn_box(actor_subsys, cube_mesh, mats["mahogany"], f"Poker_Base_{i+1}", (px, py, 102), (1.8, 2.8, 0.86))
-        spawn_box(actor_subsys, cube_mesh, mats["felt"], f"Poker_Felt_{i+1}", (px, py, 147), (1.65, 2.6, 0.06))
-        spawn_box(actor_subsys, cube_mesh, mats["gold"], f"Poker_Trim_{i+1}", (px, py, 149), (1.9, 2.88, 0.04))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], f"Poker_CapA_{i+1}", (px, py - 78, 63), (0.44, 0.44, 0.06))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["gold"], f"Poker_CapB_{i+1}", (px, py + 78, 63), (0.44, 0.44, 0.06))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["mahogany"], f"Poker_LegA_{i+1}", (px, py - 78, 99), (0.28, 0.28, 0.72))
+        spawn_cylinder(actor_subsys, cyl_mesh, mats["mahogany"], f"Poker_LegB_{i+1}", (px, py + 78, 99), (0.28, 0.28, 0.72))
+        spawn_box(actor_subsys, cube_mesh, mats["mahogany"], f"Poker_Apron_{i+1}", (px, py, 136), (1.84, 2.84, 0.08))
+        spawn_box(actor_subsys, cube_mesh, mats["gold"], f"Poker_Trim_{i+1}", (px, py, 140.5), (1.92, 2.90, 0.03))
+        spawn_box(actor_subsys, cube_mesh, mats["felt"], f"Poker_Felt_{i+1}", (px, py, 143.5), (1.66, 2.60, 0.03))
+        spawn_stool(f"Poker_StoolL_{i+1}", px - 125, py, 60.0)
+        spawn_stool(f"Poker_StoolR_{i+1}", px + 125, py, 60.0)
         spawn_station(
             actor_subsys,
             station_cls,
@@ -296,7 +328,7 @@ def build_casino_map():
             try_set(settings, ("override_auto_exposure_method",), True)
             try_set(settings, ("auto_exposure_method",), unreal.AutoExposureMethod.AEM_HISTOGRAM)
             try_set(settings, ("override_auto_exposure_min_brightness",), True)
-            try_set(settings, ("auto_exposure_min_brightness",), 0.35)
+            try_set(settings, ("auto_exposure_min_brightness",), 0.25)
             try_set(settings, ("override_auto_exposure_max_brightness",), True)
             try_set(settings, ("auto_exposure_max_brightness",), 1.8)
             try_set(settings, ("override_auto_exposure_bias",), True)
