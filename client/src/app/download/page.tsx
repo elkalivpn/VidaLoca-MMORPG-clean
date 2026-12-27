@@ -42,7 +42,7 @@ const WIN64_DOWNLOAD_URL =
   'https://d2fj75tq5nb4s1.cloudfront.net/builds/VidaLoca-UE58-Win64.zip';
 const DISCORD_INVITE_URL =
   process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ||
-  'https://discord.com/channels/1586602569638088807';
+  'https://discord.gg/Fgd3esh3vy';
 
 const CITY_PREVIEW_IMAGES: Record<string, string> = {
   madrid_centro: '/images/madrid-hero.jpg',

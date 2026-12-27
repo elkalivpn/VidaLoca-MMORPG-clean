@@ -21,7 +21,7 @@ type WorldCity = {
 
 const DISCORD_INVITE_URL =
   process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ||
-  'https://discord.com/channels/1586602569638088807';
+  'https://discord.gg/Fgd3esh3vy';
 
 function DiscordIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
   return (
