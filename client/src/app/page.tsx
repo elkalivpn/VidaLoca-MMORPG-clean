@@ -73,27 +73,32 @@ const WORLD_CITIES: WorldCity[] = [
     title: 'Ibiza · Marina Botafoch',
     district: 'Dalt Vila · Clubes VIP',
     tag: 'Baleares · +18',
-    image: '/images/vidaloca-loading.png',
+    image: '/images/ibiza-marina.jpg',
     description:
       'Superclubes frente al Mediterráneo, operaciones nocturnas de alto voltaje y control de la isla tras el atardecer.',
+  },
+  {
+    id: 'casino',
+    tab: 'Gran Casino',
+    title: 'Madrid · Gran Casino 3D',
+    district: 'Salón VIP · Ruleta · Póker · Blackjack',
+    tag: 'Alto Riesgo · +18',
+    image: '/images/casino-luxury.jpg',
+    description:
+      'Mesas de ruleta, póker y blackjack con croupiers, reservas VIP y la tensión de apostarlo todo en pleno centro de Madrid.',
   },
 ];
 
 const TRAILER_CLIPS = [
   {
-    id: 'madrid',
-    label: 'Madrid · Gran Vía',
-    src: '/clips/madrid-hero.mp4',
+    id: 'teaser-16x9',
+    label: 'Teaser Oficial +18 (16:9)',
+    src: '/clips/vidaloca-teaser-v3-16x9.mp4',
   },
   {
-    id: 'marbella',
-    label: 'Marbella · Puerto Banús',
-    src: '/clips/marbella-banus.mp4',
-  },
-  {
-    id: 'barcelona',
-    label: 'Barcelona · Gótico',
-    src: '/clips/barcelona-chase.mp4',
+    id: 'reel-9x16',
+    label: 'Reel Vertical +18 (9:16)',
+    src: '/clips/vidaloca-reel-v3-9x16.mp4',
   },
 ];
 
@@ -333,10 +338,10 @@ export default function HomePage() {
             <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-3.5">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-amber-400">
-                  Avance Conceptual · Distritos de España
+                  Teaser Oficial +18 · VidaLoca: España
                 </p>
                 <p className="text-xs text-zinc-400">
-                  Tráiler gameplay capturado directamente de UE 5.8 (Win64) próximamente.
+                  Avance conceptual oficial (+18). Capturas reales de conducción y gameplay en UE 5.8 próximamente.
                 </p>
               </div>
               <button
@@ -350,11 +355,11 @@ export default function HomePage() {
             <video
               key={activeClip.src}
               src={activeClip.src}
+              poster="/images/madrid-hero.jpg"
               controls
               autoPlay
-              muted
               playsInline
-              className="aspect-video w-full bg-black object-cover"
+              className="max-h-[72vh] w-full bg-black object-contain"
             />
             <div className="flex flex-wrap gap-2 border-t border-zinc-800 bg-[#070709] p-3">
               {TRAILER_CLIPS.map((clip) => (
@@ -607,7 +612,7 @@ export default function HomePage() {
                   onClick={() => setTrailerOpen(true)}
                   className="border border-white/25 bg-black/45 px-7 py-4 text-xs font-bold uppercase tracking-[0.22em] text-white backdrop-blur-md transition hover:border-amber-400 hover:bg-black/70"
                 >
-                  ▶ Ver Avance en Vídeo
+                  ▶ Ver Teaser Oficial +18
                 </button>
 
                 <button

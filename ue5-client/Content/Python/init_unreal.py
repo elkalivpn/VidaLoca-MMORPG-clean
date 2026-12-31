@@ -195,7 +195,7 @@ def _boot():
     if not os.path.isfile(CONFIG_PATH):
         return
     try:
-        with open(CONFIG_PATH, "r", encoding="utf-8") as fh:
+        with open(CONFIG_PATH, "r", encoding="utf-8-sig") as fh:
             cfg = json.load(fh)
         os.remove(CONFIG_PATH)
         os.makedirs(CAPTURES_DIR, exist_ok=True)
