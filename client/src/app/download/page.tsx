@@ -223,6 +223,9 @@ export default function DownloadPortalPage() {
           <div className="grid gap-10 p-6 sm:p-10 lg:grid-cols-12 lg:items-center">
             <div className="space-y-5 lg:col-span-7">
               <div className="flex flex-wrap gap-2 text-[10px] font-bold uppercase tracking-[0.2em]">
+                <span className="border border-amber-400/70 bg-amber-500/20 px-2.5 py-1 text-amber-200">
+                  Alpha Técnica PC · Early Access
+                </span>
                 <span className="border border-rose-500/50 bg-rose-600/20 px-2.5 py-1 text-rose-300">
                   PEGI 18 · +18
                 </span>
@@ -246,12 +249,31 @@ export default function DownloadPortalPage() {
                 en tiempo real sobre un servidor autoritativo único.
               </p>
 
+              <div className="max-w-2xl border-l-2 border-amber-400 bg-amber-500/5 px-4 py-3 text-xs leading-relaxed text-zinc-200 sm:text-sm">
+                <span className="font-bold text-amber-300">
+                  Sin rodeos, esto es una alpha técnica jugable (4,82 GB en Win64):
+                </span>{' '}
+                login, combate, conducción y el backend del Casino ya están
+                conectados. Ahora mismo estamos subiendo la actualización de
+                arquitectura 3D, animaciones y VFX; avisamos de cada build nueva
+                en{' '}
+                <a
+                  href={DISCORD_INVITE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[#8ea1e1] underline underline-offset-2 transition hover:text-white"
+                >
+                  #anuncios en Discord
+                </a>
+                .
+              </div>
+
               <div className="flex flex-wrap gap-3 pt-2">
                 <a
                   href={WIN64_DOWNLOAD_URL}
                   className="bg-amber-500 px-6 py-3.5 text-xs font-black uppercase tracking-[0.2em] text-zinc-950 transition hover:bg-amber-400"
                 >
-                  Descargar Win64 Beta (UE 5.8 · ZIP)
+                  Descargar Win64 Alpha (4,82 GB · ZIP)
                 </a>
                 <a
                   href={DISCORD_INVITE_URL}
@@ -298,7 +320,7 @@ export default function DownloadPortalPage() {
               <div className="mb-4 flex items-center justify-between gap-2">
                 <div className="h-0.5 w-12 bg-sky-400" />
                 <span className="border border-sky-400/50 bg-sky-500/15 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-[0.2em] text-sky-300">
-                  BETA ACTIVA · WIN64
+                  ALPHA TÉCNICA · WIN64
                 </span>
               </div>
               <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-sky-400">
@@ -323,7 +345,7 @@ export default function DownloadPortalPage() {
                 href={WIN64_DOWNLOAD_URL}
                 className="mt-5 inline-block bg-sky-400 px-4 py-2.5 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-950 transition hover:bg-sky-300"
               >
-                Descargar ZIP (~4.5 GB)
+                Descargar ZIP (4,82 GB)
               </a>
             </div>
 
@@ -352,20 +374,23 @@ export default function DownloadPortalPage() {
               <div className="mb-4 flex items-center justify-between gap-2">
                 <div className="h-0.5 w-12 bg-emerald-400" />
                 <span className="border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-300">
-                  PRÓXIMAMENTE
+                  Próximamente (en preparación)
                 </span>
               </div>
               <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-400">
                 Android · Vulkan Mobile
               </p>
               <h3 className="mt-2 font-display text-3xl uppercase tracking-wide text-white">
-                Android (Beta Futura)
+                Android · Próximamente
               </h3>
               <ul className="mt-4 space-y-2 text-xs text-zinc-400">
+                <li>
+                  En preparación: todavía no hay APK público ni enlace en Google
+                  Play
+                </li>
                 <li>Paquete reservado: {packageName}</li>
                 <li>Arquitectura ARM64-v8a con escalado dinámico</li>
-                <li>Compatible previsto Android 10+ (API 29)</li>
-                <li>HUD táctil adaptativo y soporte para mandos Bluetooth</li>
+                <li>Objetivo: Android 10+ (API 29) con mandos Bluetooth</li>
               </ul>
             </div>
           </div>

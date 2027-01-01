@@ -174,6 +174,9 @@ public:
 	bool bRemoteIsDrifting = false;
 
 	// --- Input / Actions ---
+	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Animation")
+	void ResolveBestAnimBlueprint();
+
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Input")
 	void HandleMoveInput(const FVector2D& MoveAxis);
 
@@ -265,6 +268,10 @@ private:
 	double ReloadCompletesSec = 0.0;
 	double NextFogRevealSec = 0.0;
 	bool bIsReloading = false;
+	float PendingRecoilFovKick = 0.0f;
+	float PendingWeaponKickDeg = 0.0f;
+	FVector BaseWeaponRelLoc = FVector(6.0f, 2.0f, -1.0f);
+	FRotator BaseWeaponRelRot = FRotator(0.0f, 90.0f, 0.0f);
 
 	TWeakObjectPtr<AVidaLocaPoiActor> NearbyPoi;
 	TWeakObjectPtr<AVidaLocaSecretDiscovery> NearbySecret;

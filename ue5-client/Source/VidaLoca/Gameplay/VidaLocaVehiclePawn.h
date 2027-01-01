@@ -54,6 +54,21 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "VidaLoca|Vehicle")
 	float SpeedKmh = 0.0f;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|Vehicle|Camera")
+	float BaseVehicleFov = 75.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VidaLoca|Vehicle|Camera")
+	float MaxVehicleFov = 92.0f;
+
+	UFUNCTION(BlueprintPure, Category = "VidaLoca|Vehicle|Camera")
+	float GetBaseVehicleFov() const { return BaseVehicleFov; }
+
+	UFUNCTION(BlueprintPure, Category = "VidaLoca|Vehicle|Camera")
+	float GetMaxVehicleFov() const { return MaxVehicleFov; }
+
+	UFUNCTION(BlueprintPure, Category = "VidaLoca|Vehicle")
+	float GetSpeedKmh() const { return SpeedKmh; }
+
 	UFUNCTION(BlueprintCallable, Category = "VidaLoca|Vehicle")
 	void ApplyThrottleAndBrake(float AxisValue);
 

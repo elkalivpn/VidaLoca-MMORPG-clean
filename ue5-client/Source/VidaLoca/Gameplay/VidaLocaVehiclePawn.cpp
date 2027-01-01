@@ -3,10 +3,12 @@
 #include "ChaosVehicleMovementComponent.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Gameplay/VidaLocaCharacter.h"
 #include "Gameplay/VidaLocaEffectsSubsystem.h"
 #include "Network/VidaLocaRealtimeSubsystem.h"
+#include "UI/VidaLocaHUD.h"
 
 AVidaLocaVehiclePawn::AVidaLocaVehiclePawn()
 {
@@ -24,6 +26,7 @@ AVidaLocaVehiclePawn::AVidaLocaVehiclePawn()
 
 	VehicleCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("VehicleCamera"));
 	VehicleCamera->SetupAttachment(SpringArm, USpringArmComponent::SocketName);
+	VehicleCamera->FieldOfView = BaseVehicleFov;
 	VehicleCamera->bUsePawnControlRotation = false;
 }
 
@@ -34,6 +37,13 @@ void AVidaLocaVehiclePawn::Tick(float DeltaSeconds)
 	const FVector Velocity = GetVelocity();
 	const float SpeedCmSec = Velocity.Size2D();
 	SpeedKmh = SpeedCmSec * 0.036f;
+
+	if (VehicleCamera)
+	{
+		const float SpeedAlpha = FMath::Clamp(SpeedKmh / 180.0f, 0.0f, 1.0f);
+		const float TargetFov = FMath::Lerp(BaseVehicleFov, MaxVehicleFov, SpeedAlpha);
+		VehicleCamera->SetFieldOfView(FMath::FInterpTo(VehicleCamera->FieldOfView, TargetFov, DeltaSeconds, 6.0f));
+	}
 
 	const float LateralSpeed = FMath::Abs(FVector::DotProduct(GetActorRightVector(), Velocity));
 	const bool bWasDrifting = bIsDrifting;
@@ -125,11 +135,35 @@ void AVidaLocaVehiclePawn::ToggleSiren()
 		return;
 	}
 	bSirenActive = !bSirenActive;
+
+	UE_LOG(LogTemp, Log, TEXT("[VidaLocaVehiclePawn] Police siren %s on %s"), bSirenActive ? TEXT("ON") : TEXT("OFF"), *GetName());
+
+	if (UWorld* World = GetWorld())
+	{
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UVidaLocaEffectsSubsystem* Fx = GI->GetSubsystem<UVidaLocaEffectsSubsystem>())
+			{
+				const FLinearColor PulseColor = bSirenActive
+					? FLinearColor(0.12f, 0.45f, 1.0f, 0.16f)
+					: FLinearColor(0.85f, 0.90f, 1.0f, 0.06f);
+				Fx->ApplyCameraPunch(World, bSirenActive ? 0.35f : -0.15f, 0.0f, PulseColor, 0.14f);
+			}
+		}
+
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			if (AVidaLocaHUD* HUD = Cast<AVidaLocaHUD>(PC->GetHUD()))
+			{
+				HUD->PushNarrativeFeed(bSirenActive ? TEXT("Sirena policial ACTIVADA.") : TEXT("Sirena policial DESACTIVADA."));
+			}
+		}
+	}
 }
 
 bool AVidaLocaVehiclePawn::EnterVehicle(AVidaLocaCharacter* Driver)
 {
-	if (!Driver || CurrentDriver.IsValid())
+	if (!Driver || Driver->IsRemoteProxy() || CurrentDriver.IsValid())
 	{
 		return false;
 	}
@@ -172,6 +206,7 @@ bool AVidaLocaVehiclePawn::ExitVehicle()
 			FVector(0.0f, 0.0f, 220.0f),
 		};
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(VidaLocaVehExit), false, this);
+		Params.AddIgnoredActor(Driver);
 		for (const FVector& Off : CandidateOffsets)
 		{
 			const FVector TestLoc = GetActorTransform().TransformPosition(Off);
@@ -182,9 +217,16 @@ bool AVidaLocaVehiclePawn::ExitVehicle()
 				break;
 			}
 		}
+
+		// Ground-clamp exit position so the player can never spawn underground.
+		FHitResult GroundHit;
+		if (World->LineTraceSingleByChannel(GroundHit, SafeExitLoc + FVector(0.0f, 0.0f, 120.0f), SafeExitLoc - FVector(0.0f, 0.0f, 350.0f), ECC_Visibility, Params))
+		{
+			SafeExitLoc.Z = FMath::Max(SafeExitLoc.Z, GroundHit.ImpactPoint.Z + 96.0f);
+		}
 	}
 	Driver->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
-	Driver->SetActorLocationAndRotation(SafeExitLoc, FRotator(0.0f, GetActorRotation().Yaw, 0.0f));
+	Driver->SetActorLocationAndRotation(SafeExitLoc, FRotator(0.0f, GetActorRotation().Yaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
 	Driver->SetActorHiddenInGame(false);
 	Driver->SetActorEnableCollision(true);
 	Driver->SetDrivingVehicle(nullptr);

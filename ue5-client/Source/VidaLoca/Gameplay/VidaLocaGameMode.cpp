@@ -5,12 +5,14 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerStart.h"
 #include "Gameplay/VidaLocaCasinoStation.h"
 #include "Gameplay/VidaLocaCharacter.h"
 #include "Gameplay/VidaLocaExplorationSubsystem.h"
 #include "Gameplay/VidaLocaPlayerController.h"
 #include "Gameplay/VidaLocaPoiActor.h"
 #include "Gameplay/VidaLocaSecretDiscovery.h"
+#include "Gameplay/VidaLocaVehiclePawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -92,6 +94,71 @@ void AVidaLocaGameMode::BeginPlay()
 			FActorSpawnParameters Params;
 			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 			World->SpawnActor<AVidaLocaUrbanDirector>(AVidaLocaUrbanDirector::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
+		}
+
+		// Guarantee a drivable hero vehicle near spawn on outdoor maps (skip Casino interior)
+		const FString CurrentLevelName = UGameplayStatics::GetCurrentLevelName(this, true);
+		if (!CurrentLevelName.Contains(TEXT("Casino"), ESearchCase::IgnoreCase))
+		{
+			FVector SpawnOrigin = FVector::ZeroVector;
+			FRotator SpawnRot = FRotator::ZeroRotator;
+			for (TActorIterator<APlayerStart> StartIt(World); StartIt; ++StartIt)
+			{
+				SpawnOrigin = StartIt->GetActorLocation();
+				SpawnRot = StartIt->GetActorRotation();
+				break;
+			}
+
+			bool bHasNearbyVehicle = false;
+			constexpr float SearchRadiusCm = 2500.0f;
+			const float SearchRadiusSq = SearchRadiusCm * SearchRadiusCm;
+			for (TActorIterator<AWheeledVehiclePawn> VehIt(World); VehIt; ++VehIt)
+			{
+				if (IsValid(*VehIt) && FVector::DistSquared(SpawnOrigin, VehIt->GetActorLocation()) <= SearchRadiusSq)
+				{
+					bHasNearbyVehicle = true;
+					break;
+				}
+			}
+
+			if (!bHasNearbyVehicle)
+			{
+				UClass* VehicleClassToSpawn = nullptr;
+				static const TCHAR* VehicleBpCandidates[] = {
+					TEXT("/Game/CitySampleVehicles/vehicle07_Car/BP_vehicle07_Car.BP_vehicle07_Car_C"),
+					TEXT("/Game/CitySampleVehicles/vehicle12_Car/BP_vehicle12_Car.BP_vehicle12_Car_C"),
+				};
+				for (const TCHAR* CandidatePath : VehicleBpCandidates)
+				{
+					const FString PackagePath = FPackageName::ObjectPathToPackageName(FString(CandidatePath));
+					if (!FPackageName::DoesPackageExist(PackagePath))
+					{
+						continue;
+					}
+					if (UClass* LoadedVehClass = LoadClass<AWheeledVehiclePawn>(nullptr, CandidatePath))
+					{
+						VehicleClassToSpawn = LoadedVehClass;
+						break;
+					}
+				}
+				if (!VehicleClassToSpawn)
+				{
+					VehicleClassToSpawn = AVidaLocaVehiclePawn::StaticClass();
+				}
+
+				FVector DesiredLoc = SpawnOrigin + FVector(450.0f, 320.0f, 60.0f);
+				FHitResult GroundHit;
+				FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(VidaLocaHeroVehSpawn), false);
+				if (World->LineTraceSingleByChannel(GroundHit, DesiredLoc + FVector(0.0f, 0.0f, 300.0f), DesiredLoc - FVector(0.0f, 0.0f, 600.0f), ECC_Visibility, TraceParams))
+				{
+					DesiredLoc.Z = GroundHit.ImpactPoint.Z + 60.0f;
+				}
+
+				FActorSpawnParameters VehParams;
+				VehParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+				AWheeledVehiclePawn* SpawnedVeh = World->SpawnActor<AWheeledVehiclePawn>(VehicleClassToSpawn, DesiredLoc, FRotator(0.0f, SpawnRot.Yaw, 0.0f), VehParams);
+				UE_LOG(LogTemp, Log, TEXT("[VidaLocaGameMode] Spawned hero vehicle %s (%s) at %s"), *GetNameSafe(SpawnedVeh), *GetNameSafe(VehicleClassToSpawn), *DesiredLoc.ToString());
+			}
 		}
 	}
 }
